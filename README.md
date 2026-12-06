@@ -56,6 +56,25 @@ Each phone keeps working from its own copy, offline included. When something cha
 - The household code is the password: anyone with it can read and change that household's lists. It's 16 random characters, and the server stores the data under a hash of the code rather than the code itself.
 - Deploy previews and `netlify dev` use their own store, so testing never touches the real lists.
 
+## Talking to it from an AI assistant (MCP)
+
+`POST /mcp` ([netlify/functions/mcp.mts](netlify/functions/mcp.mts)) is a small [MCP](https://modelcontextprotocol.io/) server on the same site, so an assistant can read and change the household's lists directly instead of driving the web page. It uses Streamable HTTP, is stateless (one JSON-RPC message in, one JSON answer back, no session), and speaks protocol versions 2025-11-25, 2025-06-18 and 2025-03-26.
+
+Auth is the household code, as for `/api/sync`: send it in the `X-Household` header, or as `Authorization: Bearer <code>`. Without a valid code it answers 401. The household must already exist (created by joining in the app); the MCP server will not create one from a mistyped code.
+
+Tools:
+
+- `get_lists` — every list, with all items and whether each is ticked.
+- `get_list` — one list, by `list_id` or `list_name`, or the first list if neither is given.
+- `add_item` — add an item (`name`, optional `qty`, `cat`, `note`, `price`). An item with the same name already on the list and not yet ticked is returned unchanged instead of duplicating it.
+- `tick_item` — tick an item into the basket (`done: true`, the default) or untick it, by `item_id`.
+- `remove_item` — remove an item, by `item_id`.
+- `create_list` — create a new empty list.
+
+Writes read the latest household document, apply the change, and save it only if nobody else saved since (the same revision/etag scheme as `/api/sync`), retrying up to 5 times, so a phone saving at the same time is not wiped out. Only lists are changed; containers, recipes, meals and history are left alone. Meal plans and recipes are not exposed yet.
+
+Tested locally with `netlify dev` against a test household seeded through `/api/sync`: initialize, `tools/list`, and all six tools, including duplicate-add, unknown-item and bad-code cases. To try it yourself, run `npx netlify dev` and point an MCP client at `http://localhost:8888/mcp` with the test household code in the `X-Household` header.
+
 ## Running it
 
 The app is `public/index.html`. Open it in a browser, or serve the folder locally:
