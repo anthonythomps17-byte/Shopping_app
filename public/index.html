@@ -1280,9 +1280,11 @@ const PK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturd
 const PK_ALL = [0, 1, 2, 3, 4, 5, 6];
 const PK_DEFAULT_CHORES = [['chores', '🧹', 'Chores'], ['homework', '📚', 'Homework'], ['attitude', '😊', 'Good attitude']];
 const PK_RATE = 0.10;
-// How a week's money is earned: 'all' = only if every box is done; 'days' = a share for each
-// day that's fully done, with repeat misses of the same chore costing extra; 'share' = per box
-const PK_MODES = ['all', 'days', 'share'];
+// How a week's money is earned, gentlest first: 'share' = a share for each box done; 'tough' =
+// the same, but a missed box costs double, and more each time the same chore is missed again;
+// 'days' = a share for each day that's fully done, with repeat misses costing extra; 'all' =
+// only if every box in the week is done
+const PK_MODES = ['share', 'tough', 'days', 'all'];
 const PK_REPEAT = 0.5; // the 2nd miss of a chore in a week costs half a day's money, the 3rd a whole day...
 const pkNum = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : d; };
 function pkChores(a) {
@@ -1295,7 +1297,7 @@ function pkChores(a) {
 function pkFix(p) {
   p = p && typeof p === 'object' && !Array.isArray(p) ? p : {};
   const o = { ...p, name: String(p.name ?? ''), savings: String(p.savings ?? ''), weekly: pkNum(p.weekly, 10),
-    mode: PK_MODES.includes(p.mode) ? p.mode : 'days', chores: pkChores(p.chores), weeks: {}, paid: [],
+    mode: PK_MODES.includes(p.mode) ? p.mode : 'tough', chores: pkChores(p.chores), weeks: {}, paid: [],
     // a parent checks ticks made on the child's phone before they earn anything
     approve: p.approve !== false,
     // the parent PIN, hashed (shared between the household's phones)
@@ -3708,8 +3710,22 @@ function pkStats(w, m) {
   // money only counts ticks a parent has OK'd
   let earned = 0, penalty = 0;
   const hits = [];
+  const box = total ? w.pay / total : 0;
   if (total && w.mode === 'share') earned = r2(w.pay * okd / total);
-  else if (total && w.mode === 'days') {
+  else if (total && w.mode === 'tough') {
+    // a missed box loses its own share plus one more, and each repeat of the same chore one more again
+    for (const c of w.chores) {
+      let n = 0;
+      for (const d of PK_ALL) {
+        const i = days[d].cs.indexOf(c);
+        if (i < 0 || !/miss|back/.test(days[d].marks[i])) continue;
+        n++;
+        penalty += box * n; hits.push({ c, d, n, cost: r2(box * n) });
+      }
+    }
+    penalty = r2(penalty);
+    earned = Math.max(0, r2(okd * box - penalty));
+  } else if (total && w.mode === 'days') {
     // missing the same chore again costs extra, more each time
     for (const c of w.chores) {
       let n = 0;
@@ -3723,7 +3739,7 @@ function pkStats(w, m) {
     earned = Math.max(0, r2(fullOk * dayVal - penalty));
   } else if (total) earned = okd === total ? w.pay : 0;
   return { days, total, done, okd, pending: done - okd, left: total - done, missed: sum('missed'), earned,
-    sched, dayVal: r2(dayVal), fullOk, penalty, hits,
+    sched, dayVal: r2(dayVal), box: r2(box), fullOk, penalty, hits,
     full: total > 0 && done === total, paidFull: total > 0 && okd === total, stars: days.filter(x => x.full).length };
 }
 const pkOrd = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
@@ -3801,6 +3817,11 @@ function pkBadge() {
   $('pkCnt').hidden = !left || view === 'pocket';
   $('pkCnt').textContent = left;
 }
+// How much more this week would earn if everything waiting were OK'd
+function pkWaitingMoney() {
+  const m = pkMonday(), w = pkWeek(m), now = pkStats(w, m).earned;
+  return r2(pkStats({ ...w, ok: { ...w.ok, ...w.ticks } }, m).earned - now);
+}
 function pkHero() {
   const P = S.pocket, w = pkWeek(pkMonday()), st = pkStats(w, pkMonday()), tot = pkTotals(), streak = pkStreak(), name = P.name.trim();
   const pend = pkPending().length;
@@ -3809,12 +3830,13 @@ function pkHero() {
     : st.full ? `🎉 Every box ticked! Waiting for a parent’s OK`
     : w.mode === 'all' ? `${st.left} ${st.left === 1 ? 'box' : 'boxes'} left to earn ${gbp(w.pay)}`
     : w.mode === 'days' ? `${gbp(st.earned)} earned so far · each full day earns ${gbp(st.dayVal)}${st.penalty ? ` · ${gbp(st.penalty)} lost to repeat misses` : ''}`
+    : w.mode === 'tough' ? `${gbp(st.earned)} earned so far, up to ${gbp(w.pay)}${st.penalty ? ` · ${gbp(st.penalty)} lost to misses` : ''}`
     : `${gbp(st.earned)} earned so far, up to ${gbp(w.pay)}`;
   $('pkHero').innerHTML = `
     <div class="hero-top"><div>
       <div class="eyebrow">${name ? `${esc(name)}’s pocket money` : 'Pocket money'}</div>
       <div class="hero-net">${pkPot(tot.owed)}<small>${tot.owed < 0 ? 'paid ahead' : 'in the pot'}</small></div>
-      <div class="hero-meta"><span class="hero-pill">${st.done}/${st.total} this week</span>${streak ? `<span class="hero-pill">🔥 ${plural(streak, 'day')}</span>` : ''}<span class="hero-pill">⭐ ${tot.stars}</span><span>${msg}</span>${pend && !st.full ? `<span>⏳ ${pend} waiting for a parent’s OK</span>` : ''}</div>
+      <div class="hero-meta"><span class="hero-pill">${st.done}/${st.total} this week</span>${streak ? `<span class="hero-pill">🔥 ${plural(streak, 'day')}</span>` : ''}<span class="hero-pill">⭐ ${tot.stars}</span><span>${msg}</span>${pend && !st.full ? `<span>⏳ ${pend} waiting for a parent’s OK${pkWaitingMoney() > 0 ? ` (${gbp(pkWaitingMoney())} more once checked)` : ''}</span>` : ''}</div>
     </div>${pkKid && S.pocket.pin ? `<div class="hero-acts">${pkParent() ? `<button class="btn lockb" data-pk="lock" title="Parent bits are unlocked">🔓 Lock</button>` : `<button class="btn lockb" data-pk="unlock">🔒 Parent</button>`}</div>` : ''}</div>
     <div class="gbar" role="progressbar" aria-label="This week’s boxes ticked" aria-valuemin="0" aria-valuemax="${st.total}" aria-valuenow="${st.done}"><span style="width:${st.total ? st.done / st.total * 100 : 0}%"></span></div>`;
 }
@@ -3838,11 +3860,13 @@ function pkTodayHtml() {
   const streak = pkStreak();
   return last + `<div class="card">
     <h3>Today · ${PK_DAYS[d]}<span class="sub">${day.done}/${day.total} done</span></h3>
-    ${w.mode === 'days' ? `<div class="pk-worth">💷 Today is worth ${gbp(st.dayVal)}, but only if every one is done</div>` : ''}
+    ${w.mode === 'days' ? `<div class="pk-worth">💷 Today is worth ${gbp(st.dayVal)}, but only if every one is done</div>`
+      : w.mode === 'tough' ? `<div class="pk-worth">💷 Each one is worth ${gbp(st.box)}. Missing one costs double.</div>` : ''}
     ${day.cs.map((c, i) => {
       const k = `${d}:${c.id}`, on = w.ticks[k], wait = on && !pkOk(w, k), back = day.marks[i] === 'back';
-      const before = w.mode === 'days' && !on ? pkMissesBefore(st, c, d) : 0;
-      const warn = before ? `⚠️ Missed ${before === 1 ? 'once' : `${before} times`} this week. Missing it again costs an extra ${gbp(st.dayVal * PK_REPEAT * before)}` : '';
+      const before = (w.mode === 'days' || w.mode === 'tough') && !on ? pkMissesBefore(st, c, d) : 0;
+      const warn = !before ? '' : `⚠️ Missed ${before === 1 ? 'once' : `${before} times`} this week. ` + (w.mode === 'tough'
+        ? `Missing it again loses ${gbp(w.pay / st.total * (before + 2))}` : `Missing it again costs an extra ${gbp(st.dayVal * PK_REPEAT * before)}`);
       return `<div class="pk-task pk-t${on ? ' done' : ''}${wait ? ' wait' : ''}${back ? ' back' : ''}" ${pkTick(m, d, c, on)}>
       <span class="tick">${ico('check')}</span><span class="emo">${esc(c.emoji || '⭐')}</span><span class="nm"><b>${esc(c.name || 'Chore')}</b>${warn ? `<em>${warn}</em>` : ''}</span>${wait ? '<small>Waiting for OK</small>' : on ? '<small>Done!</small>' : back ? '<small>Sent back</small>' : ''}</div>`; }).join('')}
     ${day.full ? `<div class="pk-win"><div class="pk-big">⭐</div><b>All done for today!</b><span>That’s a star${streak > 1 ? ` and a ${streak}-day streak 🔥` : ''}${day.okd < day.total ? ' · a parent will check them' : ''}</span></div>` : ''}
@@ -3893,7 +3917,10 @@ function pkReportHtml() {
     }).join('');
     return `<span class="nm" title="${esc(c.name)}">${esc(c.emoji || '⭐')} ${esc(c.name || 'Chore')}</span>${cells}<span class="n">${done}/${c.days.length}</span>`;
   }).join('');
-  const money = w.mode === 'days'
+  const money = w.mode === 'tough'
+    ? `<div class="pk-row"><span class="lbl">${st.okd} of ${st.total} boxes × ${gbp(st.box)}<small>Boxes done${P.approve ? ' and OK’d' : ''}</small></span><span class="amt plus">+${gbp(r2(st.okd * st.box))}</span></div>
+       ${st.hits.map(h => `<div class="pk-row"><span class="lbl">${h.n === 1 ? 'Missed' : `${pkOrd(h.n)} miss of`} ${esc(h.c.name)}<small>${PK_DAYS[h.d]} · ${h.n === 1 ? 'costs a box more' : `costs ${h.n} boxes more`}</small></span><span class="amt minus">−${gbp(h.cost)}</span></div>`).join('')}`
+    : w.mode === 'days'
     ? `<div class="pk-row"><span class="lbl">${plural(st.fullOk, 'full day')} × ${gbp(st.dayVal)}<small>Days with every chore done${P.approve ? ' and OK’d' : ''}</small></span><span class="amt plus">+${gbp(r2(st.fullOk * st.dayVal))}</span></div>
        ${st.hits.map(h => `<div class="pk-row"><span class="lbl">${pkOrd(h.n)} miss of ${esc(h.c.name)}<small>${PK_DAYS[h.d]}</small></span><span class="amt minus">−${gbp(h.cost)}</span></div>`).join('')}`
     : `<div class="pk-row"><span class="lbl">${w.mode === 'all' ? `Every box done earns ${gbp(w.pay)}` : `${st.okd} of ${st.total} boxes, a share each`}<small>${w.mode === 'all' ? (st.paidFull ? 'Every box done' : `${st.total - st.okd} not done${P.approve ? ' or OK’d' : ''}`) : `${gbp(r2(w.pay / (st.total || 1)))} a box`}</small></span><span class="amt ${st.earned ? 'plus' : 'zero'}">+${gbp(st.earned)}</span></div>`;
@@ -3915,7 +3942,7 @@ function pkReportHtml() {
       <div class="tile"><div class="eyebrow">Earned</div><b>${gbp(st.earned)}</b><small>of ${gbp(w.pay)} possible</small></div>
       <div class="tile"><div class="eyebrow">Done</div><b>${st.done}/${st.total}</b><small>${st.total ? Math.round(st.done / st.total * 100) : 0}% of the week${pend ? ` · ${pend} waiting for OK` : ''}</small></div>
       <div class="tile"><div class="eyebrow">Full days</div><b>⭐ ${st.stars}/${st.sched}</b><small>Every chore done</small></div>
-      <div class="tile"><div class="eyebrow">Missed</div><b>${st.missed}</b><small>${st.penalty ? `${gbp(st.penalty)} extra for repeats` : 'Not done, or sent back'}</small></div>
+      <div class="tile"><div class="eyebrow">Missed</div><b>${st.missed}</b><small>${st.penalty ? `${gbp(st.penalty)} extra ${w.mode === 'tough' ? 'for misses' : 'for repeats'}` : 'Not done, or sent back'}</small></div>
     </div>
     <div class="grid2">
       <div class="card">
@@ -4001,6 +4028,10 @@ function pkModeNote() {
   const P = S.pocket, sched = PK_ALL.filter(d => P.chores.some(c => c.days.includes(d))).length, dv = sched ? P.weekly / sched : 0;
   if (P.mode === 'all') return `Every box in the week has to be done to earn the ${gbp(P.weekly)}. Miss one and the week earns nothing.`;
   if (P.mode === 'share') return `Each box done earns its share of the ${gbp(P.weekly)}, so a nearly-done week still earns most of it.`;
+  if (P.mode === 'tough') {
+    const boxes = P.chores.reduce((a, c) => a + c.days.length, 0), bx = boxes ? P.weekly / boxes : 0;
+    return `Each box done earns ${gbp(bx)} (${gbp(P.weekly)} over ${plural(boxes, 'box', 'boxes')}). A missed box costs double: its own ${gbp(bx)} and ${gbp(bx)} more. Missing the same chore again costs more each time: 2 boxes more the 2nd time, 3 the 3rd. So 3 misses of different chores still earns ${gbp(Math.max(0, P.weekly - 6 * bx))}.`;
+  }
   return `Each day with every chore done earns ${gbp(dv)} (${gbp(P.weekly)} over ${plural(sched, 'day')}). Miss anything and that day earns nothing. Miss the same chore again that week and it costs extra: half a day’s money (${gbp(dv * PK_REPEAT)}) the 2nd time, a whole day the 3rd, and so on.`;
 }
 function pkSetupHtml() {
@@ -4011,7 +4042,7 @@ function pkSetupHtml() {
       <h3>Pocket money</h3>
       <div class="field"><label for="pkName">Name</label><input class="input" id="pkName" placeholder="Enter name" autocomplete="off" autocapitalize="words" value="${esc(P.name)}"></div>
       <div class="field" style="margin-top:12px"><label for="pkWeekly">Earned each week</label><div class="money"><input class="input" id="pkWeekly" type="number" min="0" step="0.5" inputmode="decimal" value="${P.weekly}"></div></div>
-      <div class="field" style="margin-top:12px"><span class="flabel">How it’s earned</span><div class="seg" id="pkMode">${[['days', 'Full days'], ['all', 'Whole week'], ['share', 'Per box']].map(([k, t]) => `<button data-mode="${k}" class="${P.mode === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+      <div class="field" style="margin-top:12px"><span class="flabel">How it’s earned</span><div class="seg" id="pkMode">${[['share', 'Per box'], ['tough', 'Tough'], ['days', 'Full days'], ['all', 'Whole week']].map(([k, t]) => `<button data-mode="${k}" class="${P.mode === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>
       <p class="note">${pkModeNote()} Changes count from this week; past weeks keep what they earned.</p>
     </div>
     <div class="card">
