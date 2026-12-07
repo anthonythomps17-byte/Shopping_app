@@ -37,6 +37,7 @@ A shopping list web app for ticking things off as you shop. It matches the look 
 
   Today shows what each chore (or the day) is worth and warns what another miss of an already-missed chore would cost. Ticks waiting for a parent's OK don't count yet, and the top of the Pocket screen shows how much more they'll add once checked.
 - **Weekly report**: **Pocket → Report** shows any week: a verdict, what was earned out of what was possible, a chore-by-day grid (✅ done, ⏳ waiting for OK, ↩️ sent back, ❌ missed), the money worked out line by line including repeat-miss costs, and the last 8 weeks side by side. **Share report** sends it as a message. On Mondays and Tuesdays, Today starts with how last week went.
+- **IOUs**: gave some money early, like £2 for Roblox? **Pocket → Money → IOU** records it with what it was for. It comes off what's in the pot, so if she earned £10 that week, **Pay out** offers £8. IOUs show in the money history, in that week's report (earned, the IOU, and what's left), and in the shared report text. On the child's phone, adding or removing one needs the parent PIN.
 - **Keep screen on** while shopping (on phones that support it), share a list as text, undo on deletes, light/dark theme, and backup/restore to a file.
 
 ## Recipe format
