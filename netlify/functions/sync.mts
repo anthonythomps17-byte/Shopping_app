@@ -1,4 +1,5 @@
-// Keeps a household's shopping data in step between phones.
+// Keeps a household's data in step between phones: the shopping app's, and Wealth's
+// (which the app keeps under a separate code made from the household one).
 //
 // Each household is one JSON document in Netlify Blobs, found by a hash of its
 // household code (the code itself is never stored). Every save bumps a revision
@@ -54,10 +55,11 @@ export default async (req: Request, context: Context) => {
   if (req.method === 'PUT') {
     const text = await req.text();
     if (text.length > MAX_BYTES) return json({ error: 'Too much data to sync' }, 413);
-    let body: { rev?: unknown; data?: { lists?: unknown } } | null = null;
+    let body: { rev?: unknown; data?: unknown } | null = null;
     try { body = JSON.parse(text); } catch {}
-    if (!body || !Number.isInteger(body.rev) || !body.data || typeof body.data !== 'object' || !Array.isArray(body.data.lists)) {
-      return json({ error: 'That isn’t shopping data' }, 400);
+    // any one JSON object: the shopping data, or Wealth (kept under its own code)
+    if (!body || !Number.isInteger(body.rev) || !body.data || typeof body.data !== 'object' || Array.isArray(body.data)) {
+      return json({ error: 'That isn’t data the app can sync' }, 400);
     }
 
     const meta = await store.getMetadata(key);

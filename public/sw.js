@@ -1,7 +1,8 @@
 // Offline support. The app page is fetched network-first so updates show up
 // straight away, with the cached copy used when there's no signal in the shop.
-const CACHE = 'shopping-v1';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'shopping-v2';
+const SHELL = ['./', 'index.html', 'sync-core.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
+  'wealth/', 'wealth/index.html', 'wealth/chart.umd.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

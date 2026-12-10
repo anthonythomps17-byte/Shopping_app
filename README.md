@@ -38,6 +38,7 @@ A shopping list web app for ticking things off as you shop. It matches the look 
   Today shows what each chore (or the day) is worth and warns what another miss of an already-missed chore would cost. Ticks waiting for a parent's OK don't count yet, and the top of the Pocket screen shows how much more they'll add once checked.
 - **Weekly report**: **Pocket → Report** shows any week: a verdict, what was earned out of what was possible, a chore-by-day grid (✅ done, ⏳ waiting for OK, ↩️ sent back, ❌ missed), the money worked out line by line including repeat-miss costs, and the last 8 weeks side by side. **Share report** sends it as a message. On Mondays and Tuesdays, Today starts with how last week went.
 - **IOUs**: gave some money early, like £2 for Roblox? **Pocket → Money → IOU** records it with what it was for. It comes off what's in the pot, so if she earned £10 that week, **Pay out** offers £8. IOUs show in the money history, in that week's report (earned, the IOU, and what's left), and in the shared report text. On the child's phone, adding or removing one needs the parent PIN.
+- **Wealth**: the Wealth Tracker now lives in this app too. Switch between **Shopping** and **Wealth** at the top of the side bar on a computer, or with the button in the header on a phone. Everything it did is still there: net worth snapshots, budget and bank statement imports, trends, history, goals and backups. With sharing on, Wealth is shared between the grown-ups' phones; a phone set up as a child's in Pocket money doesn't get it at all. Moving from the old Wealth Tracker site: tap **Back up now** in its Settings, then **Import CSV / backup** (or Settings → Restore / import) in Wealth here and pick that file.
 - **Keep screen on** while shopping (on phones that support it), share a list as text, undo on deletes, light/dark theme, and backup/restore to a file.
 
 ## Recipe format
@@ -62,6 +63,8 @@ Each phone keeps working from its own copy, offline included. When something cha
 - A save only goes through if it was made on top of the latest copy. Otherwise the phone gets the latest copy back, merges the two and tries again. Lists, items, containers, recipes and past shops are matched by id, so two people adding, ticking and removing different things at the same time all survives. If both change the very same thing, the last phone to save wins.
 - The household code is the password: anyone with it can read and change that household's lists. It's 16 random characters, and the server stores the data under a hash of the code rather than the code itself.
 - Deploy previews and `netlify dev` use their own store, so testing never touches the real lists.
+- Wealth syncs the same way but under its own code, made from the household code, so the shopping data and the money data are kept apart. A phone set up as a child's phone in Pocket money never asks for it, and its Wealth page shows a lock screen.
+- The merge and the server call live in [public/sync-core.js](public/sync-core.js), shared by both pages.
 
 ## Talking to it from an AI assistant (MCP)
 
