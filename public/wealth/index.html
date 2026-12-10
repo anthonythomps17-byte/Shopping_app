@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Wealth Tracker</title>
+<title>Wealth</title>
 <meta name="description" content="Personal net worth tracker — stored on this device only.">
 <meta name="theme-color" content="#12b5cb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Wealth">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<meta name="apple-mobile-web-app-title" content="Shopping">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<script src="chart.umd.min.js"></script>
+<script src="../sync-core.js"></script>
 <style>
 /* ============ Design tokens (matched to the H&S dashboard) ============ */
 :root{
@@ -657,6 +658,24 @@ tr.detail td{background:var(--surface-2);padding:10px 18px 14px;text-align:left;
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.err{background:var(--danger);color:#fff}
 
+/* ============ Switching between Shopping and Wealth ============ */
+.appsw{display:flex;gap:4px;background:var(--surface-3);padding:4px;border-radius:12px;margin:0 4px 14px}
+.appsw a{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 6px;border-radius:9px;font-size:12.5px;font-weight:750;color:var(--muted);text-decoration:none}
+.appsw a:hover{color:var(--text)}
+.appsw a.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.appsw a svg{width:16px;height:16px}
+.appgo{display:none;text-decoration:none}
+@media (max-width:760px){
+  .rail .appsw{display:none}
+  .appgo{display:grid}
+}
+#kidLock{position:fixed;inset:0;z-index:500;display:grid;place-items:center;padding:24px;background:var(--bg);text-align:center}
+#kidLock .card{max-width:380px}
+#kidLock .big{font-size:46px;line-height:1;margin-bottom:10px}
+#kidLock a{text-decoration:none}
+html.kid .shell{display:none}
+html.kid #kidLock[hidden]{display:grid!important}
+
 /* ============ Responsive ============ */
 @media (max-width:980px){
   .grid2{grid-template-columns:1fr}
@@ -766,6 +785,11 @@ tr.detail td{background:var(--surface-2);padding:10px 18px 14px;text-align:left;
 </style>
 </head>
 <body>
+<script>
+  // On a phone set up as a child's in Pocket money (Shopping), Wealth stays locked and its data is never fetched
+  try { if (localStorage.getItem('shop_kid') === '1') document.documentElement.classList.add('kid'); } catch {}
+</script>
+<div id="kidLock" hidden><div class="card"><div class="big">🔒</div><h3 style="justify-content:center">Wealth is for grown-ups</h3><p class="note">This phone is set up as a child’s phone, so Wealth isn’t shared with it.</p><p style="margin-top:16px"><a class="btn solid" href="../">Back to Shopping</a></p></div></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -804,6 +828,7 @@ tr.detail td{background:var(--surface-2);padding:10px 18px 14px;text-align:left;
       <div class="brandmark">£</div>
       <div class="brandtext"><b>Wealth Tracker</b><span>Personal balance sheet</span></div>
     </div>
+    <nav class="appsw" aria-label="Apps"><a href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14l-1.3 8.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M8.5 10 12 4l3.5 6M9.5 14v2.5M14.5 14v2.5"/></svg>Shopping</a><a class="on" href="./" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.6 8.6A2.4 2.4 0 0 0 10.3 10v6M8.6 12.6h4.6M8.6 16h6.8"/></svg>Wealth</a></nav>
     <nav class="tabs" aria-label="Sections">
       <button class="tab on" data-view="overview"><svg><use href="#i-home"/></svg>Overview</button>
       <button class="tab" data-view="budget"><svg><use href="#i-wallet"/></svg>Budget</button>
@@ -813,7 +838,7 @@ tr.detail td{background:var(--surface-2);padding:10px 18px 14px;text-align:left;
       <button class="tab" data-view="goals"><svg><use href="#i-target"/></svg>Goals</button>
       <button class="tab" data-view="settings"><svg><use href="#i-gear"/></svg>Settings</button>
     </nav>
-    <div class="railfoot">Stored on this device only.<br>Nothing is sent anywhere.</div>
+    <div class="railfoot" id="railFoot">Stored on this device only.<br>Nothing is sent anywhere.</div>
   </aside>
 
   <div class="workcol">
@@ -825,6 +850,7 @@ tr.detail td{background:var(--surface-2);padding:10px 18px 14px;text-align:left;
       </div>
       <div class="hright">
         <button class="chip" id="freshChip" title="Time since your last snapshot"><span class="led"></span><span id="freshText">No snapshots</span></button>
+        <a class="iconbtn appgo" href="../" title="Open Shopping" aria-label="Open Shopping"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14l-1.3 8.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M8.5 10 12 4l3.5 6M9.5 14v2.5M14.5 14v2.5"/></svg></a>
         <button class="iconbtn" id="themeBtn" title="Theme"><svg><use href="#i-auto"/></svg></button>
       </div>
     </header>
@@ -939,7 +965,7 @@ tr.detail td{background:var(--surface-2);padding:10px 18px 14px;text-align:left;
         </div>
         <div class="card empty" id="ovEmpty" hidden>
           <h2>Track your net worth too</h2>
-          <p>Record what you own and owe once a month. Moving from the old version? Export a CSV there, then import it here.</p>
+          <p>Record what you own and owe once a month. Moving from the old Wealth Tracker? Tap <b>Back up now</b> in its Settings there, then <b>Import CSV / backup</b> here and pick that file.</p>
           <div class="actions">
             <button class="btn solid" data-go="add">Add first snapshot</button>
             <button class="btn" id="emptyImport">Import CSV / backup</button>
@@ -1196,6 +1222,10 @@ tr.detail td{background:var(--surface-2);padding:10px 18px 14px;text-align:left;
       <section class="view" id="v-settings">
         <div class="stack">
           <div class="card">
+            <h3>Sharing</h3>
+            <p class="note" style="margin:0" id="wShareNote"></p>
+          </div>
+          <div class="card">
             <h3>Accounts</h3>
             <div id="acctList"></div>
             <div class="fgrid" style="margin-top:16px">
@@ -1440,6 +1470,7 @@ function persist() {
   boundsCache = null;
   try { localStorage.setItem(STORE, JSON.stringify(S)); }
   catch { toast('Could not save — browser storage is unavailable.', true); }
+  if (window.wSaved) window.wSaved();
 }
 
 /* =====================================================================
@@ -1717,7 +1748,7 @@ function renderOverview() {
     <div><b>Time for a new snapshot</b><p>It's been ${daysSinceLast()} days since ${fmtLong(last.date)}.</p></div>
     <button class="btn solid" data-go="add">Add now</button></div>`);
   if (backupDue()) b.push(`<div class="banner info"><div class="bico"><svg><use href="#i-save"/></svg></div>
-    <div><b>Back up your data</b><p>${S.settings.lastBackup ? 'Last backup ' + fmtLong(S.settings.lastBackup) + '.' : 'You have not backed up yet.'} It only lives in this browser.</p></div>
+    <div><b>Back up your data</b><p>${S.settings.lastBackup ? 'Last backup ' + fmtLong(S.settings.lastBackup) + '.' : 'You have not backed up yet.'} ${WY ? 'It’s shared with your household, but a backup file is still worth keeping.' : 'It only lives in this browser.'}</p></div>
     <button class="btn solid" onclick="exportJSON()">Back up now</button></div>`);
   if (S.budget.accts.length > 1) { const dups = duplicateAccounts(); b.push(mergeNoteHTML(), ...dups.map(dupHTML)); }
   if (S.budget.accts.length) b.push(gapBanner());
@@ -5628,7 +5659,7 @@ if (window.matchMedia('(display-mode: standalone)').matches || navigator.standal
   $('installSteps').innerHTML = '<li>Already installed — you are using the app version. 👍</li>';
 }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {}));
 }
 
 // an import files payments that match one of your bills as "Bill: <name>", out of your spending. Once that
@@ -5653,6 +5684,95 @@ function restoreBillPayments() {
 }
 const billsBackText = n => `${plural(n, 'payment')} from deleted bills moved back into your spending`;
 
+/* ---------- sharing with the household ---------- */
+// When sharing is on in Shopping, Wealth is shared between the household's phones too, under
+// its own code made from the household code, so the shopping data and this stay apart. A
+// phone set up as a child's in Pocket money never fetches it. The merge (sync-core.js) is the
+// same one the shopping lists use: accounts, snapshots, spends, bills and so on are matched
+// by id, so changes made on both phones are kept.
+const WSYNC = 'wealth_sync';
+let WY = null, wBusy = false, wAgain = false, wT, wErr = '', wQuiet = false;
+const wKid = () => { try { return localStorage.getItem('shop_kid') === '1'; } catch { return false; } };
+function wHousehold() { try { const y = JSON.parse(localStorage.getItem('shop_sync')); return y && okCode(y.code) ? y.code : null; } catch { return null; } }
+function wSaveSync() { try { WY ? localStorage.setItem(WSYNC, JSON.stringify(WY)) : localStorage.removeItem(WSYNC); } catch {} }
+// the theme and the backup reminder belong to each phone
+function wShared(s) { const o = clone(s); delete o.settings.theme; delete o.settings.lastBackup; return o; }
+function wWithLocal(sh) { const o = clone(sh); return normalize({ ...o, settings: { ...o.settings, theme: S.settings.theme, lastBackup: S.settings.lastBackup } }); }
+const wEmpty = s => !s.snapshots.length && !s.goals.length && !s.budget.spends.length && !s.budget.bills.length;
+async function wSetup() {
+  const house = wKid() ? null : wHousehold();
+  if (!house) { WY = null; wSaveSync(); return wPaint(); }
+  let y = null;
+  try { y = JSON.parse(localStorage.getItem(WSYNC)); } catch {}
+  WY = y && y.house === house && okCode(y.code) ? y : { house, code: await derivedCode(house, 'wealth'), rev: -1, base: null, fresh: true };
+  wSaveSync(); wPaint();
+}
+// a sheet or a half-typed figure might be using things a merge would replace: catch up after
+const wBusyHere = () => !!document.querySelector('.sheet:not([hidden])') || (document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName));
+function wApply(shared) { S = wWithLocal(shared); wQuiet = true; persist(); wQuiet = false; applyTheme(); render(); }
+function wTake(y, { rev, data }) {
+  if (!data) { y.rev = 0; y.base = null; wSaveSync(); return; } // gone from the server: this phone's copy goes back up
+  const mine = wShared(S), merged = merge3(y.base, mine, data);
+  y.rev = rev; y.base = data; wSaveSync();
+  if (!deq(merged, mine)) wApply(merged);
+}
+async function wSync() {
+  clearTimeout(wT);
+  const y = WY;
+  if (!y) return;
+  if (wBusyHere()) { wT = setTimeout(wSync, 3000); return; }
+  if (wBusy) { wAgain = true; return; }
+  wBusy = true; wAgain = false;
+  try {
+    for (let n = 0; n < 5 && WY === y; n++) {
+      if (y.fresh) {
+        // first time on this phone: take the household's copy if there's nothing here yet,
+        // otherwise put the two together (the household's wins where they differ)
+        const r = await syncFetch(y.code, -1);
+        if (WY !== y) break;
+        y.fresh = false;
+        if (r.data) { const here = wShared(S); y.rev = r.rev; y.base = r.data; wSaveSync(); wApply(wEmpty(S) ? r.data : merge3(null, r.data, here)); }
+        else { y.rev = 0; y.base = null; wSaveSync(); }
+        continue;
+      }
+      const mine = wShared(S);
+      if (y.base && deq(mine, y.base)) {
+        const r = await syncFetch(y.code, y.rev);
+        if (WY === y && r.rev !== y.rev && (r.rev > y.rev || !r.data)) wTake(y, r);
+        if (WY === y && y.base) break;
+        continue;
+      }
+      const r = await syncFetch(y.code, y.rev, mine);
+      if (WY !== y) break;
+      if (r.conflict) { wTake(y, r); continue; }
+      y.rev = r.rev; y.base = mine; wSaveSync();
+      if (deq(wShared(S), mine)) break;
+    }
+    wErr = '';
+  } catch (e) {
+    wErr = navigator.onLine === false || e instanceof TypeError ? 'offline' : e.message;
+  } finally {
+    wBusy = false; wPaint();
+    if (wAgain) wT = setTimeout(wSync, 300);
+  }
+}
+window.wSaved = () => { if (WY && !wQuiet) { clearTimeout(wT); wT = setTimeout(wSync, 800); } };
+function wPaint() {
+  const foot = $('railFoot'), note = $('wShareNote');
+  if (foot) foot.innerHTML = WY ? (wErr === 'offline' ? 'Shared with your household.<br>Offline: will sync later.' : wErr ? `Couldn’t sync: ${esc(wErr)}` : 'Shared with your household<br>(not with a child’s phone).')
+    : 'Stored on this device only.<br>Nothing is sent anywhere.';
+  if (note) note.innerHTML = WY
+    ? `Wealth is shared with the other grown-ups’ phones in your household, the same way as the shopping lists. A phone set up as a child’s phone in Pocket money never gets it.${wErr ? ` <b>${wErr === 'offline' ? 'Offline right now: changes will sync when you’re back online.' : `Couldn’t sync: ${esc(wErr)}`}</b>` : ''}`
+    : `Wealth is only on this phone. To share it with your partner’s phone, turn on sharing in <a href="../">Shopping</a> → Settings → Share between phones, and join on their phone.`;
+}
+setInterval(() => { if (WY && document.visibilityState === 'visible') wSync(); }, 10000);
+document.addEventListener('visibilitychange', () => { if (WY && (document.visibilityState === 'visible' || !deq(wShared(S), WY.base))) wSync(); });
+window.addEventListener('online', () => { if (WY) wSync(); });
+window.addEventListener('storage', e => {
+  if (e.key === 'shop_sync' || e.key === 'shop_kid') wSetup().then(wSync);
+  if (e.key === STORE && !wBusy) { S = loadState(); render(); }
+});
+
 /* ---------- boot ---------- */
 applyTheme();
 const tidied = cancelledText(cancelTransfers());   // card repayments imported before they were recognised
@@ -5664,6 +5784,7 @@ let startView = 'overview';
 try { startView = sessionStorage.getItem('wt_view') || 'overview'; } catch {}
 renderChrome();
 showView(startView);
+wSetup().then(wSync);
 </script>
 </body>
 </html>
