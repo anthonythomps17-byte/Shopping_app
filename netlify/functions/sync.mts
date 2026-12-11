@@ -16,6 +16,9 @@ import { getDeployStore, getStore } from '@netlify/blobs';
 import type { Config, Context } from '@netlify/functions';
 
 const MAX_BYTES = 4_000_000;
+// The old Wealth Tracker site sends its data here once, under a one-time code, to move
+// it into the app (see public/wealth/index.html). No other site may call this.
+const OTHER_SITES = ['https://wealth-tracker17.netlify.app'];
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -33,6 +36,19 @@ async function blobKey(code: string) {
 }
 
 export default async (req: Request, context: Context) => {
+  const origin = req.headers.get('origin');
+  const cors: Record<string, string> | null = origin && OTHER_SITES.includes(origin) ? { 'access-control-allow-origin': origin, vary: 'Origin' } : null;
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: cors ? 204 : 403, headers: cors ? {
+      ...cors, 'access-control-allow-methods': 'GET, PUT', 'access-control-allow-headers': 'x-household, content-type', 'access-control-max-age': '86400',
+    } : {} });
+  }
+  const res = await handle(req, context);
+  if (cors) for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+  return res;
+};
+
+async function handle(req: Request, context: Context) {
   // 16 characters from a 32-letter alphabet (no 0/O or 1/I), shown as XXXX-XXXX-XXXX-XXXX
   const code = (req.headers.get('x-household') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code)) return json({ error: 'Missing or invalid household code' }, 400);
@@ -76,7 +92,7 @@ export default async (req: Request, context: Context) => {
   }
 
   return json({ error: 'Method not allowed' }, 405);
-};
+}
 
 export const config: Config = {
   path: '/api/sync',
