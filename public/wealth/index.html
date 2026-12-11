@@ -965,7 +965,7 @@ html.kid #kidLock[hidden]{display:grid!important}
         </div>
         <div class="card empty" id="ovEmpty" hidden>
           <h2>Track your net worth too</h2>
-          <p>Record what you own and owe once a month. Moving from the old Wealth Tracker? Tap <b>Back up now</b> in its Settings there, then <b>Import CSV / backup</b> here and pick that file.</p>
+          <p>Record what you own and owe once a month. Moving from the old Wealth Tracker? Tap <b>Send everything to the Shopping app</b> on it, then enter the code in <a href="#" data-go="settings">Settings</a> here.</p>
           <div class="actions">
             <button class="btn solid" data-go="add">Add first snapshot</button>
             <button class="btn" id="emptyImport">Import CSV / backup</button>
@@ -1224,6 +1224,14 @@ html.kid #kidLock[hidden]{display:grid!important}
           <div class="card">
             <h3>Sharing</h3>
             <p class="note" style="margin:0" id="wShareNote"></p>
+          </div>
+          <div class="card" id="moveCard">
+            <h3>Bring from the old Wealth Tracker</h3>
+            <p class="note" style="margin:0 0 12px">On the old Wealth Tracker site, tap <b>Send everything to the Shopping app</b>. It gives you a code: enter it here and everything comes across (snapshots, statements, budget, rules and settings).</p>
+            <form class="fgrid" id="moveForm" autocomplete="off">
+              <div class="field"><label for="moveCode">Code</label><input id="moveCode" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" spellcheck="false" style="font-family:var(--mono);letter-spacing:.05em"></div>
+              <div class="field" style="justify-content:flex-end"><button class="btn solid" id="moveBtn" type="submit">Bring it over</button></div>
+            </form>
           </div>
           <div class="card">
             <h3>Accounts</h3>
@@ -5785,6 +5793,39 @@ try { startView = sessionStorage.getItem('wt_view') || 'overview'; } catch {}
 renderChrome();
 showView(startView);
 wSetup().then(wSync);
+
+/* ---------- moving in from the old Wealth Tracker site ---------- */
+// The old site uploads everything under a one-time code (same server, same code format
+// as sharing). Bringing it in replaces what's here, then wipes the copy on the server.
+async function wMoveIn(raw) {
+  const code = cleanCode(raw);
+  if (!okCode(code)) return toast('That code doesn’t look right: it’s 16 letters and numbers', true);
+  const btn = $('moveBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Bringing it over…'; }
+  try {
+    let r;
+    try { r = await syncFetch(code, -1); }
+    catch (e) { return toast(navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : `Couldn’t fetch it: ${e.message}`, true); }
+    const d = r.data;
+    if (!d || d.kind !== 'wealth-move') return toast('Nothing found for that code. Check it, or send it again from the old Wealth Tracker.', true);
+    if (d.done || !d.state) return toast('That code has already been used. If you need to, send it again from the old Wealth Tracker.', true);
+    const data = normalize(d.state);
+    if (!wEmpty(S) && !confirm(`Bring in your Wealth Tracker data?\n\nThis replaces everything in Wealth here with ${data.snapshots.length} snapshots, ${data.accounts.length} accounts, ${data.goals.length} goals and ${data.budget.spends.length} logged spends.`)) return;
+    S = data; persist(); applyTheme(); render();
+    try { await syncFetch(code, r.rev, { kind: 'wealth-move', done: true, at: Date.now() }); } catch {}
+    if ($('moveCode')) $('moveCode').value = '';
+    showView('overview');
+    toast(`Your Wealth Tracker data is here: ${plural(data.snapshots.length, 'snapshot')}, ${plural(data.budget.spends.length, 'spend')}`);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Bring it over'; }
+  }
+}
+$('moveForm').onsubmit = e => { e.preventDefault(); wMoveIn($('moveCode').value); };
+// the old site's "Open the Shopping app" link carries the code: …/wealth/#move=XXXX-XXXX-XXXX-XXXX
+{
+  const m = location.hash.match(/move=([A-Za-z0-9-]+)/);
+  if (m) { history.replaceState(null, '', location.pathname + location.search); if (!wKid()) wMoveIn(m[1]); }
+}
 </script>
 </body>
 </html>
