@@ -558,6 +558,28 @@ details.trip[open] summary::after{transform:rotate(90deg)}
 #toast.err{background:var(--danger);color:#fff}
 #toast button{background:none;border:none;color:inherit;font-weight:800;padding:0;text-decoration:underline;text-underline-offset:3px}
 
+/* ============ Home ============ */
+.home-hi h2{margin:0;font-size:26px;font-weight:800;letter-spacing:-.03em}
+.home-hi p{margin:2px 0 0;color:var(--muted);font-weight:650;font-size:13px}
+.home-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.hcard{--tc:var(--sec);display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 12%,var(--surface)) 0%,var(--surface) 70%);border-color:color-mix(in srgb,var(--tc) 25%,var(--border))}
+.hcard::after{content:"";position:absolute;right:-30px;top:-30px;width:96px;height:96px;border-radius:50%;background:color-mix(in srgb,var(--tc) 13%,transparent);pointer-events:none}
+.hcard .hh{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:780}
+.hcard .hh .ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#fff;background:var(--tc);flex:none}
+.hcard .hh .ic svg{width:19px;height:19px}
+.hcard .big{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.hcard .big small{font-size:13px;font-weight:700;letter-spacing:0;color:var(--muted);margin-left:6px}
+.hcard .lines{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:650;color:var(--text-2)}
+.hcard .actions{margin-top:auto}
+.hcard .btn.solid{background:var(--tc);border-color:var(--tc)}
+body:not([data-area="shop"]) #leftChip{display:none}
+#gearBtn::after{content:"";position:absolute;right:5px;bottom:6px;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 2px var(--surface);display:none}
+#gearBtn.sync::after{display:block;background:var(--success)}
+#gearBtn.sync.busy::after{background:var(--accent)}
+#gearBtn.sync.off::after{background:var(--muted-2)}
+#gearBtn.sync.err::after{background:var(--danger)}
+
 /* ============ Pocket money ============ */
 #v-pocket .hero{--glow:rgba(255,170,220,.42);background:linear-gradient(140deg,#8b4dff 0%,#b44fe0 50%,#ff5fab 100%);box-shadow:0 14px 34px rgba(180,79,224,.3)}
 .pk-seg{justify-self:start;max-width:100%;overflow-x:auto;scrollbar-width:none}
@@ -685,17 +707,6 @@ details.trip[open] summary::after{transform:rotate(90deg)}
 #syncBtn.off::after,.syncline.off .led{background:var(--muted-2)}
 #syncBtn.err::after,.syncline.err .led{background:var(--danger)}
 
-/* ============ Switching between Shopping and Wealth ============ */
-.appsw{display:flex;gap:4px;background:var(--surface-3);padding:4px;border-radius:12px;margin:0 4px 14px}
-.appsw a{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 6px;border-radius:9px;font-size:12.5px;font-weight:750;color:var(--muted);text-decoration:none}
-.appsw a:hover{color:var(--text)}
-.appsw a.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
-.appsw a svg{width:16px;height:16px}
-.appgo{display:none;text-decoration:none}
-@media (max-width:760px){
-  .rail .appsw{display:none}
-  .appgo{display:grid}
-}
 
 /* ============ Responsive ============ */
 @media (max-width:900px){
@@ -755,6 +766,7 @@ details.trip[open] summary::after{transform:rotate(90deg)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
+<link rel="stylesheet" href="nav.css">
 </head>
 <body>
 
@@ -796,19 +808,27 @@ details.trip[open] summary::after{transform:rotate(90deg)}
 
 <div class="shell">
   <aside class="rail">
-    <div class="brand">
-      <div class="brandmark"><svg><use href="#i-basket"/></svg></div>
-      <div class="brandtext"><b>Shopping</b><span>Lists &amp; recipes</span></div>
-    </div>
-    <nav class="appsw" aria-label="Apps"><a class="on" href="./" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14l-1.3 8.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M8.5 10 12 4l3.5 6M9.5 14v2.5M14.5 14v2.5"/></svg>Shopping</a><a href="wealth/" data-app="wealth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.6 8.6A2.4 2.4 0 0 0 10.3 10v6M8.6 12.6h4.6M8.6 16h6.8"/></svg>Wealth</a></nav>
+    <button class="brand" data-go-area="home" title="Home">
+      <div class="brandmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5v-5h4v5"/></svg></div>
+      <div class="brandtext"><b>Home</b><span>Shopping · Pocket · Wealth</span></div>
+    </button>
     <nav class="tabs" aria-label="Sections">
-      <button class="tab on" data-view="lists"><svg><use href="#i-basket"/></svg>Lists<span class="cnt" id="leftCnt" hidden></span></button>
-      <button class="tab" data-view="plan"><svg><use href="#i-calendar"/></svg>Meals</button>
-      <button class="tab" data-view="containers"><svg><use href="#i-box"/></svg>Containers</button>
-      <button class="tab" data-view="recipes"><svg><use href="#i-book"/></svg>Recipes</button>
-      <button class="tab" data-view="history"><svg><use href="#i-clock"/></svg>History</button>
-      <button class="tab" data-view="pocket"><svg><use href="#i-coin"/></svg>Pocket<span class="cnt" id="pkCnt" hidden></span></button>
-      <button class="tab" data-view="settings"><svg><use href="#i-gear"/></svg>Settings</button>
+      <button class="tab home" data-view="home" data-area="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5v-5h4v5"/></svg>Home</button>
+      <button class="tab ahead" data-go-area="shop" data-area="shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14l-1.3 8.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M8.5 10 12 4l3.5 6M9.5 14v2.5M14.5 14v2.5"/></svg>Shopping<span class="cnt cnt-left-a" hidden></span></button>
+      <button class="tab sub" data-view="lists" data-area="shop"><svg><use href="#i-basket"/></svg>Lists<span class="cnt cnt-left" hidden></span></button>
+      <button class="tab sub" data-view="plan" data-area="shop"><svg><use href="#i-calendar"/></svg>Meals</button>
+      <button class="tab sub" data-view="recipes" data-area="shop"><svg><use href="#i-book"/></svg>Recipes</button>
+      <button class="tab sub" data-view="containers" data-area="shop"><svg><use href="#i-box"/></svg>Containers</button>
+      <button class="tab sub" data-view="history" data-area="shop"><svg><use href="#i-clock"/></svg>History</button>
+      <button class="tab ahead" data-go-area="pocket" data-area="pocket"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></svg>Pocket money<span class="cnt cnt-pk-a" hidden></span></button>
+      <button class="tab sub" data-view="pocket" data-pt="today" data-area="pocket"><svg><use href="#i-sun"/></svg>Today<span class="cnt cnt-pk" hidden></span></button>
+      <button class="tab sub" data-view="pocket" data-pt="week" data-area="pocket"><svg><use href="#i-calendar"/></svg>Week</button>
+      <button class="tab sub" data-view="pocket" data-pt="check" data-area="pocket"><svg><use href="#i-check"/></svg>Check<span class="cnt cnt-chk" hidden></span></button>
+      <button class="tab sub" data-view="pocket" data-pt="report" data-area="pocket"><svg><use href="#i-list"/></svg>Report</button>
+      <button class="tab sub" data-view="pocket" data-pt="money" data-area="pocket"><svg><use href="#i-coin"/></svg>Money</button>
+      <button class="tab sub" data-view="pocket" data-pt="setup" data-area="pocket"><svg><use href="#i-gear"/></svg>Setup</button>
+      <a class="tab ahead" href="wealth/" data-app="wealth" data-area="wealth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="m5 15 4.5-4.5 3.5 3 6-6.5"/><path d="M15 7h4v4"/></svg>Wealth</a>
+      <button class="tab setting" data-view="settings"><svg><use href="#i-gear"/></svg>Settings</button>
     </nav>
     <div class="railfoot" id="railFoot">Stored on this device only.<br>Nothing is sent anywhere.</div>
   </aside>
@@ -816,21 +836,35 @@ details.trip[open] summary::after{transform:rotate(90deg)}
   <div class="workcol">
     <header>
       <div class="brandmark"><svg><use href="#i-basket"/></svg></div>
-      <div>
+      <div class="htitle">
         <h1 class="title" id="viewTitle">Shopping list</h1>
         <div class="subtitle" id="viewSub"></div>
       </div>
+      <nav class="areas" aria-label="Go to">
+        <button class="area home" data-go-area="home" data-area="home" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5v-5h4v5"/></svg></button>
+        <button class="area" data-go-area="shop" data-area="shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14l-1.3 8.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M8.5 10 12 4l3.5 6M9.5 14v2.5M14.5 14v2.5"/></svg><span>Shopping</span><i class="n cnt-left-a" hidden></i></button>
+        <button class="area" data-go-area="pocket" data-area="pocket"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>Pocket</span><i class="n cnt-pk-a" hidden></i></button>
+        <a class="area" href="wealth/" data-app="wealth" data-area="wealth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="m5 15 4.5-4.5 3.5 3 6-6.5"/><path d="M15 7h4v4"/></svg><span>Wealth</span></a>
+      </nav>
       <div class="hright">
         <button class="chip" id="leftChip" title="Go to your list"><span class="led"></span><span id="leftText"></span></button>
-        <a class="iconbtn appgo" href="wealth/" data-app="wealth" title="Open Wealth" aria-label="Open Wealth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.6 8.6A2.4 2.4 0 0 0 10.3 10v6M8.6 12.6h4.6M8.6 16h6.8"/></svg></a>
         <button class="iconbtn" id="syncBtn" title="Sharing" hidden><svg><use href="#i-cloud"/></svg></button>
         <button class="iconbtn" id="themeBtn" title="Theme"><svg><use href="#i-auto"/></svg></button>
+        <button class="iconbtn hgear" id="gearBtn" data-view="settings" title="Settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
       </div>
     </header>
 
     <main>
+      <!-- ============ HOME ============ -->
+      <section class="view" id="v-home">
+        <div class="stack">
+          <div class="home-hi" id="homeHi"></div>
+          <div class="home-grid" id="homeGrid"></div>
+        </div>
+      </section>
+
       <!-- ============ LISTS ============ -->
-      <section class="view on" id="v-lists">
+      <section class="view" id="v-lists">
         <div class="listbar" id="listBar"></div>
         <div class="stack">
           <button class="card todaybar" id="todayBar" hidden></button>
@@ -931,7 +965,7 @@ details.trip[open] summary::after{transform:rotate(90deg)}
       <section class="view" id="v-pocket">
         <div class="stack">
           <div class="hero" id="pkHero"></div>
-          <div class="seg pk-seg" id="pkSeg" role="tablist"><button data-pt="today">Today</button><button data-pt="week">Week</button><button data-pt="check">Check<span class="n" id="pkChkN" hidden></span></button><button data-pt="report">Report</button><button data-pt="money">Money</button><button data-pt="setup">Set up</button></div>
+          <div class="seg pk-seg" id="pkSeg" role="tablist" hidden><button data-pt="today">Today</button><button data-pt="week">Week</button><button data-pt="check">Check<span class="n" id="pkChkN" hidden></span></button><button data-pt="report">Report</button><button data-pt="money">Money</button><button data-pt="setup">Set up</button></div>
           <div id="pkBody"></div>
         </div>
       </section>
@@ -1452,6 +1486,7 @@ function paintSync() {
   const b = $('syncBtn'), cls = { busy: ' busy', off: ' off', err: ' err' }[syncStatus.s] || '';
   b.hidden = !Y;
   b.className = 'iconbtn' + cls;
+  $('gearBtn').className = 'iconbtn hgear' + (Y ? ' sync' + cls : '');
   b.title = 'Sharing: ' + syncText();
   $('railFoot').innerHTML = Y ? 'Shared with your household<br>through your Netlify site.' : 'Stored on this device only.<br>Nothing is sent anywhere.';
   const html = Y
@@ -1795,6 +1830,7 @@ $('themeSeg').onclick = e => { const b = e.target.closest('[data-theme]'); if (b
 
 /* ================= Views ================= */
 const VIEWS = {
+  home: ['Home', 'Shopping, pocket money and Wealth at a glance'],
   lists: ['Shopping list', 'Tap items to tick them off as they go in the basket'],
   plan: ['Meal plan', 'What you’re cooking this week'],
   containers: ['Containers', 'Groups of items you buy together'],
@@ -1803,39 +1839,115 @@ const VIEWS = {
   pocket: ['Pocket money', 'Chores, stars and money earned'],
   settings: ['Settings', 'Sharing, theme, staples and backups'],
 };
-let view = 'lists';
+// Each view belongs to one of the app's places: Home, Shopping, Pocket money (Wealth is its own page)
+const AREA_OF = { home: 'home', lists: 'shop', plan: 'shop', recipes: 'shop', containers: 'shop', history: 'shop', pocket: 'pocket', settings: 'settings' };
+let view = 'home', lastShop = 'lists';
 try { const v = localStorage.getItem('shop_view'); if (VIEWS[v]) view = v; } catch {}
+try { const v = localStorage.getItem('shop_last'); if (AREA_OF[v] === 'shop') lastShop = v; } catch {}
 if (view === 'settings' && !pkParent()) view = 'pocket';
 function setView(v) {
   if (v === 'settings' && !pkParent()) return pkAsk(() => setView('settings'), 'Settings are for parents. Enter the PIN');
   view = v;
   try { localStorage.setItem('shop_view', v); } catch {}
+  if (AREA_OF[v] === 'shop') { lastShop = v; try { localStorage.setItem('shop_last', v); } catch {} }
   render();
   window.scrollTo(0, 0);
 }
-document.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); };
+// Shopping opens where you left it; Pocket money opens on the screen you last used
+function goArea(a) { setView(a === 'shop' ? lastShop : a === 'pocket' ? 'pocket' : a === 'settings' ? 'settings' : 'home'); }
+function goPocket(t) {
+  pkTab = t; pkWeekOff = 0; pkRepOff = 0;
+  try { localStorage.setItem('shop_pktab', pkTab); } catch {}
+  setView('pocket');
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-go-area]');
+  if (a) return goArea(a.dataset.goArea);
+  const b = e.target.closest('.tab[data-view], #gearBtn');
+  if (!b) return;
+  if (b.dataset.pt) return goPocket(b.dataset.pt);
+  setView(b.dataset.view);
+});
 $('leftChip').onclick = () => setView('lists');
+// which tab, side-bar entry and header button is lit, and the bottom bar's set of sections
+function paintTabs() {
+  const area = AREA_OF[view];
+  document.body.dataset.area = area;
+  document.querySelectorAll('.tab[data-view]').forEach(t => t.classList.toggle('on', t.dataset.view === view && (!t.dataset.pt || t.dataset.pt === pkTab)));
+  document.querySelectorAll('.tab[data-go-area]').forEach(t => t.classList.toggle('cur', t.dataset.goArea === area));
+  document.querySelectorAll('.areas .area[data-go-area]').forEach(t => { t.classList.toggle('on', t.dataset.goArea === area); t.setAttribute('aria-current', t.dataset.goArea === area ? 'page' : 'false'); });
+}
 
 let rT;
 function scheduleRender(ms = 0) { clearTimeout(rT); rT = setTimeout(render, ms); }
 function render() {
   clearTimeout(rT);
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.view === view));
+  paintTabs();
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + view));
   const [title, sub] = VIEWS[view];
   $('viewTitle').textContent = view === 'lists' ? cur().name : title;
   $('viewSub').textContent = sub;
   renderChip(); pkBadge();
   document.querySelectorAll('[data-app="wealth"]').forEach(a => { a.hidden = pkKid; });
-  ({ lists: renderLists, plan: renderPlan, containers: renderContainers, recipes: renderRecipes, history: renderHistory, pocket: renderPocket, settings: renderSettings })[view]();
+  ({ home: renderHome, lists: renderLists, plan: renderPlan, containers: renderContainers, recipes: renderRecipes, history: renderHistory, pocket: renderPocket, settings: renderSettings })[view]();
 }
 function renderChip() {
   const l = cur(), left = l.items.filter(i => !i.done).length;
   $('leftText').textContent = left ? `${left} to get` : l.items.length ? 'All in the basket' : 'List is empty';
   $('leftChip').classList.toggle('warn', left > 0);
-  $('leftCnt').hidden = !left || view === 'lists';
-  $('leftCnt').textContent = left;
+  document.querySelectorAll('.cnt-left').forEach(e => { e.hidden = !left || view === 'lists'; e.textContent = left; });
+  document.querySelectorAll('.cnt-left-a').forEach(e => { e.hidden = !left || AREA_OF[view] === 'shop'; e.textContent = left; });
 }
+
+/* ================= Home ================= */
+// One screen across the app: what's left to get, today's chores and the pot, and (for the
+// grown-ups) Wealth's own summary, which Wealth saves each time it's opened.
+const bigGbp = n => (n < 0 ? '−' : '') + '£' + Math.round(Math.abs(n)).toLocaleString('en-GB');
+function renderHome() {
+  const h = new Date().getHours(), name = '';
+  $('homeHi').innerHTML = `<h2>${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}</h2><p>${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}${Y ? ' · shared with your household' : ''}</p>`;
+  const card = (area, icon, title, body, acts) => `<div class="card hcard" data-area="${area}"><div class="hh"><span class="ic">${icon}</span>${title}</div>${body}<div class="actions">${acts}</div></div>`;
+  const cards = [];
+
+  // Shopping
+  const l = cur(), left = l.items.filter(i => !i.done), cost = itemsCost(left), today = todayIso(), meals = mealsOn(today);
+  const others = S.lists.filter(x => x !== l && x.items.some(i => !i.done));
+  cards.push(card('shop', ico('basket'), 'Shopping',
+    `<div class="big">${left.length ? `${left.length}<small>to get on ${esc(l.name)}</small>` : l.items.length ? 'All in<small>the basket</small>' : 'Nothing<small>on the list</small>'}</div>
+     <div class="lines">${left.length && cost.priced ? `<span>${money(cost)} to spend</span>` : ''}<span>🍽️ Today: ${meals.length ? esc(mealNames(meals)) : 'nothing planned'}</span>${others.length ? `<span>${others.map(x => `${esc(x.name)}: ${x.items.filter(i => !i.done).length}`).join(' · ')}</span>` : ''}</div>`,
+    `<button class="btn solid" data-home="lists">${ico('basket')}Open the list</button><button class="btn" data-home="plan">${ico('calendar')}Meals</button>`));
+
+  // Pocket money
+  const P = S.pocket, m = pkMonday(), w = pkWeek(m), st = pkStats(w, m), day = st.days[pkDayIdx(today)], tot = pkTotals(), pend = pkPending().length, who = P.name.trim();
+  cards.push(card('pocket', ico('coin'), who ? `${esc(who)}’s pocket money` : 'Pocket money',
+    !st.total ? `<div class="lines"><span>Set up chores and a weekly amount, then tick them off each day.</span></div>`
+      : `<div class="big">${pkPot(tot.owed)}<small>in the pot</small></div>
+         <div class="lines"><span>${day.total ? `Today: ${day.done} of ${day.total} done${day.full ? ' ⭐' : ''}` : 'Today: day off 🎈'}</span><span>This week: ${st.done} of ${st.total} · ${gbp(st.earned)} earned</span>${pend ? `<span>⏳ ${pend} waiting for a parent’s OK</span>` : ''}</div>`,
+    !st.total ? `<button class="btn solid" data-home="pk:setup">${ico('gear')}Set up</button>`
+      : `<button class="btn solid" data-home="pk:today">${ico('check')}Today’s chores</button>${pend && pkParent() ? `<button class="btn" data-home="pk:check">Check ${pend}</button>` : `<button class="btn" data-home="pk:report">Report</button>`}`));
+
+  // Wealth (not on a child's phone)
+  if (!pkKid) {
+    let W = null;
+    try { W = JSON.parse(localStorage.getItem('wealth_summary')); } catch {}
+    const ago = W && W.at ? fmtDate(W.at) : '';
+    cards.push(card('wealth', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="m5 15 4.5-4.5 3.5 3 6-6.5"/><path d="M15 7h4v4"/></svg>', 'Wealth',
+      W && (W.net != null || W.spent != null)
+        ? `${W.net != null ? `<div class="big">${bigGbp(W.net)}<small>net worth</small></div>` : ''}
+           <div class="lines">${W.spent != null ? `<span>Spent ${esc(W.month || 'this month')}: ${bigGbp(W.spent)}${W.limit ? ` of ${bigGbp(W.limit)}` : ''}</span>` : ''}${W.lastSnap ? `<span>Last snapshot: ${esc(fmtDate(fromIso(W.lastSnap).getTime()))}</span>` : ''}<span class="muted">As of ${esc(ago.toLowerCase() === 'today' ? 'today' : ago)}</span></div>`
+        : `<div class="lines"><span>Net worth, budget and spending. Open it once and a summary shows here.</span></div>`,
+      `<a class="btn solid" href="wealth/" style="text-decoration:none">Open Wealth</a><a class="btn" href="wealth/#view=add" style="text-decoration:none">Add snapshot</a>`));
+  }
+  $('homeGrid').innerHTML = cards.join('');
+}
+$('homeGrid').addEventListener('click', e => {
+  const b = e.target.closest('[data-home]');
+  if (!b) return;
+  const t = b.dataset.home;
+  if (t.startsWith('pk:')) return goPocket(t.slice(3));
+  if (t === 'plan') planWeek = mondayOf(todayIso());
+  setView(t);
+});
 
 /* ================= Lists view ================= */
 function renderLists() {
@@ -3785,8 +3897,8 @@ let pkTab = 'today', pkWeekOff = 0;
 try { const t = localStorage.getItem('shop_pktab'); if (['today', 'week', 'check', 'report', 'money', 'setup'].includes(t)) pkTab = t; } catch {}
 function pkBadge() {
   const day = pkStats(pkWeek(pkMonday()), pkMonday()).days[pkDayIdx(todayIso())], left = day.total - day.done;
-  $('pkCnt').hidden = !left || view === 'pocket';
-  $('pkCnt').textContent = left;
+  document.querySelectorAll('.cnt-pk').forEach(e => { e.hidden = !left || (view === 'pocket' && pkTab === 'today'); e.textContent = left; });
+  document.querySelectorAll('.cnt-pk-a').forEach(e => { e.hidden = !left || view === 'pocket'; e.textContent = left; });
 }
 // How much more this week would earn if everything waiting were OK'd
 function pkWaitingMoney() {
@@ -3816,6 +3928,8 @@ function renderPocket() {
   document.querySelectorAll('#pkSeg button').forEach(b => { b.classList.toggle('on', b.dataset.pt === pkTab); b.setAttribute('aria-selected', b.dataset.pt === pkTab); });
   const pend = pkPending().length;
   $('pkChkN').hidden = !pend; $('pkChkN').textContent = pend;
+  document.querySelectorAll('.cnt-chk').forEach(e => { e.hidden = !pend; e.textContent = pend; });
+  if (view === 'pocket') paintTabs();
   // don't redraw under someone who's typing (sharing can re-render at any moment)
   const a = document.activeElement;
   if (a && $('pkBody').contains(a) && a.tagName === 'INPUT') return;
@@ -4368,6 +4482,11 @@ if (Y) sync();
 setInterval(() => { if (Y && document.visibilityState === 'visible') sync(); }, 8000);
 document.addEventListener('visibilitychange', () => { if (Y && (document.visibilityState === 'visible' || !deq(sharedOf(S), Y.base))) sync(); });
 window.addEventListener('online', () => { if (Y) sync(); });
+// Links from the Wealth page: …/#home, …/#shop, …/#pocket
+{
+  const a = location.hash.slice(1);
+  if (['home', 'shop', 'pocket', 'settings'].includes(a)) { history.replaceState(null, '', location.pathname + location.search); goArea(a); }
+}
 // Invite links look like …/#join=XXXX-XXXX-XXXX-XXXX
 {
   const m = location.hash.match(/join=([A-Za-z0-9-]+)/);

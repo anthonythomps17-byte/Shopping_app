@@ -1,0 +1,56 @@
+/* Getting around, shared by the Shopping and Wealth pages. The app has four places: Home,
+   Shopping, Pocket money and Wealth. On a computer the side bar lists them, with the
+   sections of the one you're in underneath. On a phone the header switches between
+   them and the bottom bar shows only the sections of the one you're in. */
+:root{--a-home:#2a78d6;--a-shop:#12b5cb;--a-pocket:#a24fe0;--a-wealth:#1baf7a}
+[data-area="home"]{--sec:var(--a-home)}
+.tab.ahead[data-area="shop"],.area[data-area="shop"]{--sec:var(--a-shop)}
+.tab.ahead[data-area="pocket"],.area[data-area="pocket"]{--sec:var(--a-pocket)}
+[data-area="wealth"].tab.ahead,.area[data-area="wealth"],.tab.sub[data-area="wealth"]{--sec:var(--a-wealth)}
+.tab.home{--sec:var(--a-home)}
+.hcard[data-area="shop"]{--sec:var(--a-shop)}
+.hcard[data-area="pocket"]{--sec:var(--a-pocket)}
+.hcard[data-area="wealth"]{--sec:var(--a-wealth)}
+.rail .tab.sub{white-space:nowrap}
+.tab{text-decoration:none}
+.brand{background:none;border:none;text-align:left;cursor:pointer;color:inherit;text-decoration:none;font:inherit}
+
+/* ---- side bar (computer) ---- */
+.rail .tabs{gap:2px}
+.rail .tab.ahead{margin-top:8px;font-weight:750;color:var(--text-2)}
+.rail .tab.ahead.cur{color:var(--text);background:color-mix(in srgb,var(--sec) 10%,transparent)}
+.rail .tab.sub{padding:9px 14px 9px 24px;font-size:13.5px}
+.rail .tab.sub svg{width:17px;height:17px}
+.rail .tab.setting{margin-top:10px}
+.tab.sub{display:none}
+body[data-area="shop"] .tab.sub[data-area="shop"],
+body[data-area="pocket"] .tab.sub[data-area="pocket"],
+body[data-area="wealth"] .tab.sub[data-area="wealth"]{display:flex}
+
+/* ---- header switcher (phone) ---- */
+.areas,.hgear{display:none}
+@media (max-width:760px){
+  header{gap:8px}
+  header .brandmark,header .htitle,.hright .chip,#themeBtn,#syncBtn{display:none!important}
+  .hright{margin-left:0;gap:6px}
+  .areas{display:flex;gap:3px;flex:1;min-width:0;background:var(--surface-3);padding:3px;border-radius:14px}
+  .areas .area{
+    flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 4px;
+    border:none;border-radius:11px;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:750;
+    text-decoration:none;white-space:nowrap;position:relative;-webkit-tap-highlight-color:transparent;
+  }
+  .areas .area span{overflow:hidden;text-overflow:ellipsis}
+  .areas .area.home{flex:0 0 auto;padding:8px 10px}
+  .areas .area svg{width:17px;height:17px;flex:none}
+  .areas .area.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+  .areas .area.on svg{color:var(--sec)}
+  .areas .area .n{position:absolute;top:-3px;right:-1px;font-style:normal;font-family:var(--mono);font-size:9.5px;font-weight:800;background:var(--accent);color:#5c4400;border-radius:999px;padding:0 5px;line-height:16px}
+  .hgear{display:grid;position:relative}
+  /* the bottom bar: only the sections of where you are */
+  .rail .tab.ahead,.rail .tab.home,.rail .tab.setting{display:none!important}
+  body[data-area="home"] .rail,body[data-area="settings"] .rail{display:none}
+}
+@media (max-width:400px){
+  .areas .area:not(.home) svg{display:none}
+  .areas .area{font-size:12px}
+}
