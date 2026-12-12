@@ -51,7 +51,7 @@
   --c-set:#d9558f;
   --c-pocket:#a24fe0;
   --warm-grad:linear-gradient(150deg,#fb8a4c 0%,#ee6744 50%,#dc4b5c 100%);
-  --wash:radial-gradient(900px 480px at 100% -12%,rgba(18,181,203,.10),transparent 62%),radial-gradient(640px 420px at -8% 4%,rgba(255,201,60,.10),transparent 60%),radial-gradient(700px 520px at 50% 115%,rgba(124,92,219,.06),transparent 60%);
+  --wash:radial-gradient(900px 480px at 100% -12%,color-mix(in srgb,var(--brand) 10%,transparent),transparent 62%),radial-gradient(640px 420px at -8% 4%,rgba(255,201,60,.10),transparent 60%),radial-gradient(700px 520px at 50% 115%,rgba(124,92,219,.06),transparent 60%);
 
   --shadow:0 1px 2px rgba(27,43,61,.04),0 10px 28px rgba(27,43,61,.055);
   --shadow-hover:0 3px 8px rgba(27,43,61,.07),0 18px 40px rgba(27,43,61,.09);
@@ -96,7 +96,7 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--wash),var(--bg);background-attachment:fixed;color:var(--text);font-family:var(--ui);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-:focus-visible{outline:3px solid rgba(18,181,203,.45);outline-offset:2px}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--brand) 45%,transparent);outline-offset:2px}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
 svg{flex:none}
@@ -112,7 +112,7 @@ svg{flex:none}
 .brandmark{
   width:34px;height:34px;flex:none;border-radius:11px;background:var(--brand-grad);
   display:grid;place-items:center;color:#fff;
-  box-shadow:0 6px 14px rgba(18,181,203,.32);
+  box-shadow:0 6px 14px color-mix(in srgb,var(--brand) 32%,transparent);
 }
 .brandmark svg{width:19px;height:19px}
 .brandtext b{display:block;font-size:15px;font-weight:750;letter-spacing:-.01em}
@@ -243,7 +243,7 @@ main{padding:var(--pad);width:100%;max-width:1100px;margin:0 auto}
   background:var(--surface-2);border:1px solid var(--border-strong);border-radius:var(--radius-sm);
   padding:11px 13px;font-size:16px;width:100%;min-width:0;
 }
-.input:focus{outline:none;border-color:var(--brand-2);box-shadow:0 0 0 3px rgba(18,181,203,.15);background:var(--surface)}
+.input:focus{outline:none;border-color:var(--brand-2);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 15%,transparent);background:var(--surface)}
 textarea.input{min-height:240px;font-family:var(--mono);font-size:13px;line-height:1.55;resize:vertical}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field label,.flabel{font-size:10px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
@@ -266,14 +266,14 @@ select.input{appearance:auto}
   font-size:13px;font-weight:700;color:var(--text-2);
 }
 .lchip .n{font-family:var(--mono);font-size:11.5px;background:var(--surface-3);color:var(--muted);padding:1px 7px;border-radius:999px}
-.lchip.on{background:var(--brand-grad);border-color:transparent;color:#fff;box-shadow:0 7px 18px rgba(18,181,203,.28)}
+.lchip.on{background:var(--brand-grad);border-color:transparent;color:#fff;box-shadow:0 7px 18px color-mix(in srgb,var(--brand) 28%,transparent)}
 .lchip.on .n{background:rgba(255,255,255,.25);color:#fff}
 .lchip.add{color:var(--brand-ink);box-shadow:none;background:transparent;border-style:dashed;border-color:var(--border-strong)}
 .lchip svg{width:15px;height:15px}
 
 .hero{
   background:var(--brand-grad);color:#fff;border:none;border-radius:22px;padding:24px 26px;
-  box-shadow:0 14px 34px rgba(18,181,203,.28);position:relative;overflow:hidden;
+  box-shadow:0 14px 34px color-mix(in srgb,var(--brand) 28%,transparent);position:relative;overflow:hidden;
 }
 .hero::after{content:"";position:absolute;right:-60px;top:-80px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.08);pointer-events:none}
 .hero::before{content:"";position:absolute;left:-70px;bottom:-150px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,var(--glow,rgba(255,255,255,.13)),transparent 68%);pointer-events:none}
@@ -314,7 +314,7 @@ select.input{appearance:auto}
 }
 .pill:hover{border-color:var(--border-strong);color:var(--text)}
 .pill svg{width:15px;height:15px;color:var(--brand-ink)}
-.pill.on{background:var(--brand-soft);border-color:rgba(18,181,203,.4);color:var(--brand-ink)}
+.pill.on{background:var(--brand-soft);border-color:color-mix(in srgb,var(--brand) 40%,transparent);color:var(--brand-ink)}
 .pill[data-act="from-container"] svg{color:var(--c-cont)}
 .pill[data-act="from-recipe"] svg{color:var(--c-rec)}
 .pill[data-act="again"] svg{color:var(--c-meals)}
@@ -1823,6 +1823,7 @@ function applyTheme() {
   $('themeBtn').innerHTML = ico(th === 'light' ? 'sun' : th === 'dark' ? 'moon' : 'auto');
   $('themeBtn').title = 'Theme: ' + th;
   document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === th));
+  paintBar();
 }
 function setTheme(t) { S.settings.theme = t; save(); applyTheme(); }
 $('themeBtn').onclick = () => setTheme({ auto: 'light', light: 'dark', dark: 'auto' }[S.settings.theme] || 'auto');
@@ -1870,9 +1871,16 @@ document.addEventListener('click', e => {
 });
 $('leftChip').onclick = () => setView('lists');
 // which tab, side-bar entry and header button is lit, and the bottom bar's set of sections
+// The phone's status/browser bar takes the colour of the place you're in (or the dark background in dark mode).
+function paintBar() {
+  const tc = document.querySelector('meta[name="theme-color"]'), th = S.settings.theme;
+  const dark = th === 'dark' || (th !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  if (tc) tc.content = dark ? '#16202b' : { home: '#2a78d6', pocket: '#a24fe0' }[AREA_OF[view]] || '#12b5cb';
+}
 function paintTabs() {
   const area = AREA_OF[view];
   document.body.dataset.area = area;
+  paintBar();
   document.querySelectorAll('.tab[data-view]').forEach(t => t.classList.toggle('on', t.dataset.view === view && (!t.dataset.pt || t.dataset.pt === pkTab)));
   document.querySelectorAll('.tab[data-go-area]').forEach(t => t.classList.toggle('cur', t.dataset.goArea === area));
   document.querySelectorAll('.areas .area[data-go-area]').forEach(t => { t.classList.toggle('on', t.dataset.goArea === area); t.setAttribute('aria-current', t.dataset.goArea === area ? 'page' : 'false'); });
