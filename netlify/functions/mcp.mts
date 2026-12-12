@@ -22,9 +22,10 @@
 // the new copy and tries again, up to 5 times, so a phone saving at the same
 // time is not wiped out. If both change the very same item, the last save wins.
 //
-// Tools: get_lists, get_list, add_item, tick_item, remove_item, create_list.
-// Lists and meals, recipes, containers and the rest of the document are left
-// alone; only the lists the tools touch are changed.
+// Tools: get_lists, get_list, add_item, tick_item, remove_item, create_list,
+// get_recipes, get_recipe, add_recipe, update_recipe, remove_recipe.
+// Lists and recipes are the parts of the document the tools touch; meals,
+// containers and the rest are left alone.
 import { getDeployStore, getStore } from '@netlify/blobs';
 import type { Config, Context } from '@netlify/functions';
 
@@ -74,7 +75,10 @@ async function blobKey(code: string) {
 
 function clone<T>(x: T): T { return JSON.parse(JSON.stringify(x)); }
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
-const capFirst = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s;
+// The same helpers the app uses (public/index.html), so names and titles are
+// tidied and matched the same way here as on a phone.
+const norm = (s: unknown) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+const capFirst = (s: unknown) => { const t = String(s ?? '').trim().replace(/\s+/g, ' '); return t ? t[0].toUpperCase() + t.slice(1) : t; };
 
 class ToolError extends Error {}
 
@@ -86,7 +90,16 @@ type Item = {
   srcs: string[]; added: number;
 };
 type ShoppingList = { id: string; name: string; items: Item[]; created: number };
-type HouseholdData = { lists: ShoppingList[]; [key: string]: unknown };
+type RecipeIngredient = {
+  name: string; qty: string; num: number | null; unit: string;
+  note: string; group: string; optional: boolean;
+};
+type Recipe = {
+  id: string; title: string; serves: number | null; time: string;
+  tags: string[]; intro: string; ingredients: RecipeIngredient[];
+  method: string[]; notes: string; md: string; added: number;
+};
+type HouseholdData = { lists: ShoppingList[]; recipes?: Recipe[]; [key: string]: unknown };
 
 function isData(x: unknown): x is HouseholdData {
   return !!x && typeof x === 'object' && Array.isArray((x as HouseholdData).lists);
@@ -146,7 +159,8 @@ function findList(data: HouseholdData, ref: { list_id?: unknown; list_name?: unk
     throw new ToolError(`No list with id ${ref.list_id}.`);
   }
   if (typeof ref.list_name === 'string' && ref.list_name.trim()) {
-    const byName = lists.find(l => l.name.toLowerCase() === ref.list_name.trim().toLowerCase());
+    const wanted = ref.list_name.trim().toLowerCase();
+    const byName = lists.find(l => l.name.toLowerCase() === wanted);
     if (byName) return byName;
     throw new ToolError(`No list called “${ref.list_name.trim()}”.`);
   }
@@ -178,6 +192,162 @@ function optString(args: Record<string, unknown>, field: string): string {
 function parseQty(qty: string) {
   const m = qty.match(/^(\d+(?:\.\d+)?)\s*([a-zA-Z%]*)$/);
   return m ? { num: Number(m[1]), unit: m[2] || '' } : { num: null, unit: '' };
+}
+
+// ---- Recipes, as the app stores them ----
+//
+// A recipe is kept as the app's own parsed object, markdown and all, in the
+// household document's `recipes` array, newest first. The parser below is
+// the app's (parseRecipe and friends in public/index.html), copied so a
+// recipe added here is stored exactly as if it had been imported on a
+// phone. If the app's parser changes, copy the change across.
+
+const FRAC: Record<string, number> = { '½': .5, '¼': .25, '¾': .75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': .125 };
+const UNIT = 'kg|g|grams?|gm|mg|ml|l|litres?|liters?|cl|tbsps?|tablespoons?|tsps?|teaspoons?|cups?|oz|lbs?|pints?|pinch(?:es)?|cloves?|tins?|cans?|packs?|packets?|bags?|bunch(?:es)?|handfuls?|slices?|jars?|bottles?|boxes?|pots?|sprigs?|sticks?|heads?|fillets?|rashers?|dozen|x';
+const NUM = '(\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d+\\s?[½¼¾⅓⅔⅛]|\\d+(?:[.,]\\d+)?|[½¼¾⅓⅔⅛])';
+const QTY_RX = new RegExp('^' + NUM + '(?:\\s*(?:-|–|to)\\s*\\d+(?:[.,]\\d+)?)?\\s*(' + UNIT + ')?\\.?(?=\\s|$)\\s*(?:of\\s+)?(.*)$', 'i');
+const TIGHT_UNITS = /^(kg|g|gm|mg|ml|l|cl|oz|lbs?)$/i;
+function parseNum(s: string): number {
+  s = s.trim();
+  let m: RegExpMatchArray | null;
+  if ((m = s.match(/^(\d+)\s+(\d+)\/(\d+)$/))) return +m[1] + Number(m[2]) / Number(m[3]);
+  if ((m = s.match(/^(\d+)\/(\d+)$/))) return Number(m[1]) / Number(m[2]);
+  if ((m = s.match(/^(\d+)\s?([½¼¾⅓⅔⅛])$/))) return +m[1] + FRAC[m[2]];
+  if (FRAC[s] != null) return FRAC[s];
+  return parseFloat(s.replace(',', '.'));
+}
+function fmtNum(n: number): string {
+  if (!isFinite(n)) return '';
+  const r = Math.round(n * 100) / 100, whole = Math.floor(r), frac = r - whole;
+  if (whole < 10) for (const [v, s] of [[.25, '¼'], [.5, '½'], [.75, '¾'], [1 / 3, '⅓'], [2 / 3, '⅔']] as [number, string][]) if (Math.abs(frac - v) < .02) return (whole || '') + s;
+  return String(r >= 20 ? Math.round(r) : r);
+}
+function buildQty(num: number, unit: string): string {
+  const n = fmtNum(num);
+  if (!unit || /^x$/i.test(unit)) return n;
+  return n + (TIGHT_UNITS.test(unit) ? '' : ' ') + unit;
+}
+// "2 x milk", "400g chicken", "milk x2", "½ tsp salt" → { name, qty, num, unit }
+// (parseQty in the app; renamed here so it isn't muddled with the item one above)
+function parseLineQty(text: string) {
+  const s = String(text ?? '').trim().replace(/\s+/g, ' ');
+  let m = s.match(/^(.+?)\s+[x×]\s*(\d+(?:[.,]\d+)?)$/i);
+  if (m) { const num = parseNum(m[2]); return { name: m[1], qty: fmtNum(num), num, unit: '' }; }
+  m = s.match(QTY_RX);
+  if (m && m[3]) {
+    const num = parseNum(m[1]), unit = m[2] || '';
+    return { name: m[3], qty: buildQty(num, unit), num, unit: /^x$/i.test(unit) ? '' : unit };
+  }
+  return { name: s, qty: '', num: null as number | null, unit: '' };
+}
+
+const cleanMd = (s: unknown) => String(s ?? '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '').replace(/(^|\s)[*_](\S[^*_]*?)[*_](?=\s|$|[.,;:])/g, '$1$2').trim();
+function parseIngredient(text: string, group: string): RecipeIngredient {
+  let t = cleanMd(text), note = '';
+  const optional = /\boptional\b/i.test(t);
+  t = t.replace(/\s*\(([^)]*)\)/g, (_, n) => { note = note ? note + '; ' + n : n; return ''; });
+  const c = t.indexOf(',');
+  if (c > 0) { note = [t.slice(c + 1).trim(), note].filter(Boolean).join('; '); t = t.slice(0, c); }
+  t = t.replace(/\s*[-–—:]\s*$/, '');
+  const q = parseLineQty(t);
+  return { name: capFirst(q.name), qty: q.qty, num: q.num, unit: q.unit, note, group: group || '', optional };
+}
+function parseRecipe(md: string): Recipe {
+  const r: Recipe = { id: uid(), title: '', serves: null, time: '', tags: [], intro: '', ingredients: [], method: [], notes: '', md, added: Date.now() };
+  let sec: 'intro' | 'ing' | 'method' | 'notes' = 'intro', sub = '';
+  const intro: string[] = [], notes: string[] = [];
+  for (const raw of String(md).replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    let m: RegExpMatchArray | null;
+    if ((m = line.match(/^#\s+(.+)/)) && !r.title) { r.title = cleanMd(m[1]); continue; }
+    if ((m = line.match(/^(#{1,6})\s+(.+)/))) {
+      const h = cleanMd(m[2]);
+      if (/ingredient|shopping|you('|’)?ll need|what you need/i.test(h)) { sec = 'ing'; sub = ''; continue; }
+      if (/method|instruction|direction|steps|how to|preparation|to make/i.test(h)) { sec = 'method'; continue; }
+      if (sec === 'ing' && m[1].length >= 3) { sub = h.replace(/:$/, ''); continue; }
+      sec = 'notes'; notes.push('### ' + h); continue;
+    }
+    if (sec === 'intro' || sec === 'notes') {
+      m = line.replace(/\*\*|__/g, '').match(/^(?:[-*]\s*)?(serves|servings|portions|makes|yield|time|total time|prep time|prep|cook time|cooking time|cook|tags|category)\s*[:：]\s*(.+)$/i)
+        || line.replace(/\*\*|__/g, '').match(/^(serves|makes)\s+(\d.*)$/i);
+      if (m) {
+        const k = m[1].toLowerCase(), v = m[2].trim();
+        if (/serv|portion|makes|yield/.test(k)) { const n = parseFloat(v); if (n) r.serves = n; }
+        else if (/tag|category/.test(k)) r.tags = v.split(/[,;]/).map(s => s.trim().replace(/^#/, '')).filter(Boolean);
+        else { const lbl = /^(time|total time)$/.test(k) ? '' : capFirst(k.replace(/\s*(time|ing)$/, '')) + ' '; r.time = [r.time, lbl + v].filter(Boolean).join(' · '); }
+        continue;
+      }
+    }
+    if (sec === 'ing') {
+      if (!line) continue;
+      const b = line.match(/^(?:[-*+•]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/);
+      if (b) r.ingredients.push(parseIngredient(b[1], sub));
+      else if (/:$/.test(line) || /^\*\*.+\*\*:?$/.test(line)) sub = cleanMd(line).replace(/:$/, '');
+      else r.ingredients.push(parseIngredient(line, sub));
+      continue;
+    }
+    if (sec === 'method') {
+      if (!line) continue;
+      const b = line.match(/^(?:\d+[.)]|[-*+•])\s+(.+)$/);
+      if (b) r.method.push(b[1]);
+      else if (r.method.length) r.method[r.method.length - 1] += ' ' + line;
+      else r.method.push(line);
+      continue;
+    }
+    (sec === 'notes' ? notes : intro).push(raw);
+  }
+  r.intro = intro.join('\n').trim();
+  r.notes = notes.join('\n').trim();
+  r.ingredients = r.ingredients.filter(i => i.name);
+  if (!r.title) r.title = 'Untitled recipe';
+  return r;
+}
+
+const recipesOf = (data: HouseholdData): Recipe[] =>
+  Array.isArray(data.recipes) ? data.recipes : (data.recipes = []);
+
+const publicRecipeSummary = (r: Recipe) => ({
+  id: r.id, title: r.title, serves: r.serves ?? null, time: r.time || '',
+  tags: Array.isArray(r.tags) ? r.tags : [],
+  ingredientCount: Array.isArray(r.ingredients) ? r.ingredients.length : 0,
+  added: r.added,
+});
+const publicRecipe = (r: Recipe) => ({
+  ...publicRecipeSummary(r),
+  intro: r.intro || '',
+  ingredients: Array.isArray(r.ingredients) ? r.ingredients : [],
+  method: Array.isArray(r.method) ? r.method : [],
+  notes: r.notes || '', md: r.md || '',
+});
+
+function findRecipe(data: HouseholdData, args: { recipe_id?: unknown; title?: unknown }) {
+  const recipes = recipesOf(data);
+  if (typeof args.recipe_id === 'string' && args.recipe_id) {
+    const index = recipes.findIndex(r => r.id === args.recipe_id);
+    if (index >= 0) return { recipe: recipes[index], index };
+    throw new ToolError(`No recipe with id ${args.recipe_id}.`);
+  }
+  if (typeof args.title === 'string' && args.title.trim()) {
+    const index = recipes.findIndex(r => norm(r.title) === norm(args.title));
+    if (index >= 0) return { recipe: recipes[index], index };
+    throw new ToolError(`No recipe called “${args.title.trim()}”.`);
+  }
+  throw new ToolError('Give recipe_id or title.');
+}
+
+// The markdown a recipe is added or updated with, checked the way the app's
+// import would read it: it needs a title and at least one ingredient.
+function recipeFromMd(args: Record<string, unknown>): Recipe {
+  needString(args, 'md');
+  const md = args.md as string; // stored exactly as sent, as the app stores an import
+  if (!/^#\s+\S/m.test(md)) {
+    throw new ToolError('That markdown has no title. Start it with “# Recipe name”, then Serves/Time/Tags lines, a ## Ingredients list and a ## Method list (see docs/recipe-format.md).');
+  }
+  const recipe = parseRecipe(md);
+  if (!recipe.ingredients.length) {
+    throw new ToolError(`“${recipe.title}” has no ingredients. Add a ## Ingredients section with one “- 500g beef mince, sliced” style line per ingredient.`);
+  }
+  return recipe;
 }
 
 // ---- Tools ----
@@ -259,6 +429,61 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'get_recipes',
+    description: 'List the household’s recipes, newest first, with title, servings, time, tags and ingredient count. Use get_recipe for the full recipe.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'get_recipe',
+    description: 'Get one recipe in full, including its ingredients, method and markdown. Give recipe_id or title.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        recipe_id: { type: 'string', description: 'Id of the recipe.' },
+        title: { type: 'string', description: 'Recipe title, e.g. Beef Lasagne.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'add_recipe',
+    description: 'Add a recipe from markdown in the app’s recipe format: a “# Title” heading, optional Serves/Time/Tags lines, a “## Ingredients” list (“- 500g beef mince, sliced”), a “## Method” numbered list and optional “## Notes”. If a recipe with the same title is already saved, it is returned unchanged instead of adding a duplicate.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        md: { type: 'string', description: 'The recipe as markdown, in the app’s recipe format.' },
+      },
+      required: ['md'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_recipe',
+    description: 'Replace a recipe’s markdown, keeping its id (so meal-plan links to it still work). Give recipe_id or title, and the new md in the app’s recipe format.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        recipe_id: { type: 'string', description: 'Id of the recipe.' },
+        title: { type: 'string', description: 'Current recipe title.' },
+        md: { type: 'string', description: 'The replacement recipe as markdown, in the app’s recipe format.' },
+      },
+      required: ['md'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'remove_recipe',
+    description: 'Remove a recipe from the household’s recipes. Give recipe_id or title.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        recipe_id: { type: 'string', description: 'Id of the recipe.' },
+        title: { type: 'string', description: 'Recipe title.' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 async function callTool(
@@ -330,6 +555,47 @@ async function callTool(
     return { rev, ...(result as Record<string, unknown>) };
   }
 
+  if (name === 'get_recipes' || name === 'get_recipe') {
+    const loaded = await loadHousehold(store, key);
+    if (!loaded) throw new ToolError('No household has that code. Join it in the app first, then try again.');
+    if (name === 'get_recipes') return { rev: loaded.rev, recipes: recipesOf(loaded.data).map(publicRecipeSummary) };
+    return { rev: loaded.rev, recipe: publicRecipe(findRecipe(loaded.data, a).recipe) };
+  }
+
+  if (name === 'add_recipe') {
+    const parsed = recipeFromMd(a);
+    const { rev, result } = await updateHousehold(store, key, data => {
+      const recipes = recipesOf(data);
+      // The app keeps one copy per title, so do the same here.
+      const existing = recipes.find(r => norm(r.title) === norm(parsed.title));
+      if (existing) return { recipe: publicRecipe(existing), alreadyThere: true };
+      recipes.unshift(parsed);
+      return { recipe: publicRecipe(parsed), alreadyThere: false };
+    });
+    return { rev, ...(result as Record<string, unknown>) };
+  }
+
+  if (name === 'update_recipe') {
+    const parsed = recipeFromMd(a);
+    const { rev, result } = await updateHousehold(store, key, data => {
+      const found = findRecipe(data, a);
+      // As in the app's edit sheet: new contents, same id and added date,
+      // so meals planned from this recipe still point at it.
+      Object.assign(found.recipe, parsed, { id: found.recipe.id, added: found.recipe.added });
+      return { recipe: publicRecipe(found.recipe) };
+    });
+    return { rev, ...(result as Record<string, unknown>) };
+  }
+
+  if (name === 'remove_recipe') {
+    const { rev, result } = await updateHousehold(store, key, data => {
+      const found = findRecipe(data, a);
+      recipesOf(data).splice(found.index, 1);
+      return { removed: publicRecipeSummary(found.recipe) };
+    });
+    return { rev, ...(result as Record<string, unknown>) };
+  }
+
   throw new ToolError(`Unknown tool: ${name}`);
 }
 
@@ -362,7 +628,7 @@ export default async (req: Request, context: Context) => {
     return rpcOk(id, {
       protocolVersion,
       capabilities: { tools: {} },
-      serverInfo: { name: 'shopping-app', version: '1.0.0' },
+      serverInfo: { name: 'shopping-app', version: '1.1.0' },
     });
   }
 
