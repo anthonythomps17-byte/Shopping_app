@@ -80,10 +80,15 @@ Tools:
 - `tick_item` — tick an item into the basket (`done: true`, the default) or untick it, by `item_id`.
 - `remove_item` — remove an item, by `item_id`.
 - `create_list` — create a new empty list.
+- `get_recipes` — the household's recipes, newest first, as summaries.
+- `get_recipe` — one recipe in full (ingredients, method and markdown), by `recipe_id` or `title`.
+- `add_recipe` — add a recipe from markdown in the [recipe format](docs/recipe-format.md) (`md`). A recipe with the same title already saved is returned unchanged instead of duplicating it.
+- `update_recipe` — replace a recipe's markdown by `recipe_id` or `title`, keeping its id so meal-plan links still work.
+- `remove_recipe` — remove a recipe, by `recipe_id` or `title`.
 
-Writes read the latest household document, apply the change, and save it only if nobody else saved since (the same revision/etag scheme as `/api/sync`), retrying up to 5 times, so a phone saving at the same time is not wiped out. Only lists are changed; containers, recipes, meals and history are left alone. Meal plans and recipes are not exposed yet.
+Writes read the latest household document, apply the change, and save it only if nobody else saved since (the same revision/etag scheme as `/api/sync`), retrying up to 5 times, so a phone saving at the same time is not wiped out. Only lists and recipes are changed; containers, meals and history are left alone. Meal plans are not exposed yet. Recipes are stored exactly as the app stores an imported one — the markdown parsed with the app's own parser, copied into the function — so keep the two parsers in step if either changes.
 
-Tested locally with `netlify dev` against a test household seeded through `/api/sync`: initialize, `tools/list`, and all six tools, including duplicate-add, unknown-item and bad-code cases. To try it yourself, run `npx netlify dev` and point an MCP client at `http://localhost:8888/mcp` with the test household code in the `X-Household` header.
+Tested locally against a test household: initialize, `tools/list`, and all eleven tools, including duplicate-add, unknown-item/recipe and bad-code cases, and that a recipe added over MCP is stored exactly as the app's own parser would store the same markdown. To try it yourself, run `npx netlify dev` and point an MCP client at `http://localhost:8888/mcp` with the test household code in the `X-Household` header.
 
 ## Running it
 
