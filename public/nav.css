@@ -54,3 +54,33 @@ body[data-area="wealth"] .tab.sub[data-area="wealth"]{display:flex}
   .areas .area:not(.home) svg{display:none}
   .areas .area{font-size:12px}
 }
+
+/* ---- each place takes its Home-card colour for buttons, links and highlights ---- */
+body[data-area="home"],.hcard[data-area="home"]{--ac:var(--a-home)}
+body[data-area="pocket"],.hcard[data-area="pocket"]{--ac:var(--a-pocket)}
+body[data-area="wealth"],.hcard[data-area="wealth"]{--ac:var(--a-wealth)}
+body[data-area="shop"],.hcard[data-area="shop"]{--ac:var(--a-shop)}
+body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],.hcard[data-area]{
+  --brand:var(--ac);
+  --brand-2:color-mix(in srgb,var(--ac) 85%,#000);
+  --brand-ink:color-mix(in srgb,var(--ac) 74%,#000);
+  --brand-soft:color-mix(in srgb,var(--ac) 11%,#fff);
+  --brand-grad:linear-gradient(150deg,color-mix(in srgb,var(--ac) 82%,#fff) 0%,var(--ac) 48%,color-mix(in srgb,var(--ac) 84%,#000) 100%);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) :is(body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],.hcard[data-area]){
+    --brand:color-mix(in srgb,var(--ac) 88%,#fff);
+    --brand-2:var(--ac);
+    --brand-ink:color-mix(in srgb,var(--ac) 58%,#fff);
+    --brand-soft:color-mix(in srgb,var(--ac) 15%,transparent);
+  }
+}
+:root[data-theme="dark"] :is(body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],.hcard[data-area]){
+  --brand:color-mix(in srgb,var(--ac) 88%,#fff);
+  --brand-2:var(--ac);
+  --brand-ink:color-mix(in srgb,var(--ac) 58%,#fff);
+  --brand-soft:color-mix(in srgb,var(--ac) 15%,transparent);
+}
+
+/* plain links in text follow the place colour too */
+body a:not([class]){color:var(--brand-ink)}
