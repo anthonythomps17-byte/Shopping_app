@@ -1,0 +1,70 @@
+/* Cars (public/cars.js) */
+#carBody{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.carcard{display:flex;flex-direction:column;gap:14px}
+.carcard .ctop{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}
+.carcard .ctop h3{margin:0 0 6px;font-size:19px}
+.plate{display:inline-block;font-family:var(--mono);font-weight:800;font-size:13px;letter-spacing:.06em;color:#1b1b1b;background:#ffd84d;border:1px solid #d9b21f;border-radius:5px;padding:2px 9px;vertical-align:middle;white-space:nowrap}
+.card h3 .plate{font-size:11.5px;padding:1px 7px;margin-left:2px}
+.cmain{display:grid;grid-template-columns:118px minmax(0,1fr);gap:16px;align-items:start}
+.cpic{position:relative}
+.carsvg{width:118px;height:auto;display:block;overflow:visible}
+.carsvg .clbl{font-size:6.5px;font-weight:800;letter-spacing:.08em;fill:var(--muted)}
+.carsvg .cbody rect{fill:color-mix(in srgb,var(--cc) 62%,var(--surface));stroke:color-mix(in srgb,var(--cc) 70%,#000);stroke-width:1.2;cursor:pointer}
+.carsvg .cbody.hot rect{stroke:var(--danger);stroke-width:2.4}
+.carsvg .cspot{cursor:pointer;outline:none}
+.carsvg .cspot rect,.carsvg .cspot path{fill:color-mix(in srgb,var(--cc) 40%,#fff);stroke:color-mix(in srgb,var(--cc) 60%,#000);stroke-width:.6;transition:fill .15s}
+.carsvg .cspot[data-spot^="wh-"] rect{fill:#3a3f47;stroke:#23262b}
+.carsvg .cspot:hover rect,.carsvg .cspot:hover path,.carsvg .cspot:focus-visible rect,.carsvg .cspot:focus-visible path{fill:color-mix(in srgb,var(--brand) 45%,#fff)}
+.carsvg .cspot.hot rect,.carsvg .cspot.hot path{fill:color-mix(in srgb,var(--danger) 55%,#fff);stroke:var(--danger)}
+.carsvg .cglass{fill:color-mix(in srgb,var(--cc) 30%,#fff);opacity:.8;pointer-events:none}
+.ctodo .ch{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font-size:14px}
+.ctodo .ch span{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.ctodo .linkbtn{font-size:13.5px;margin:4px 0 0}
+.ctodo .note{margin-top:6px}
+.cjob{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;background:var(--danger-soft);border:1px solid color-mix(in srgb,var(--danger) 25%,transparent);border-radius:12px;padding:10px 10px 10px 12px;margin:0 0 8px;cursor:pointer}
+.cjob .dot{width:8px;height:8px;border-radius:50%;background:var(--danger);flex:none}
+.cjob .t,.crow .t,.hrow .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cjob b,.crow b,.hrow b{font-size:14px;font-weight:700}
+.cjob small,.crow small,.hrow small{font-size:12px;color:var(--muted);font-weight:600}
+.cjob .cdone{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--success);box-shadow:var(--shadow);flex:none}
+.cjob .cdone svg{width:16px;height:16px}
+.crows{display:flex;flex-direction:column;border-top:1px solid var(--border)}
+.crow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:none;border-bottom:1px solid var(--border);padding:11px 2px;cursor:pointer}
+.crow:last-child{border-bottom:none}
+.crow>svg{width:16px;height:16px;color:var(--muted);flex:none}
+.cdue{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:750;white-space:nowrap;flex:none}
+.cdue.ok{background:var(--success-soft);color:color-mix(in srgb,var(--success) 70%,var(--text))}
+.cdue.soon{background:var(--accent-soft);color:var(--accent-ink)}
+.cdue.late{background:var(--danger-soft);color:var(--danger)}
+.cdue.plain{background:var(--surface-3);color:var(--text-2)}
+.cdue.info{background:var(--brand-soft);color:var(--brand-ink)}
+.chist summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0}
+.chist[open] summary{margin-bottom:6px}
+.hrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--surface-3)}
+.hrow:last-child{border-bottom:none}
+.hrow .mono{font-family:var(--mono);font-size:13px;font-weight:700}
+.iconbtn.sm{width:30px;height:30px;box-shadow:none;background:none}
+.iconbtn.sm svg{width:15px;height:15px}
+.clinks{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;font-weight:700}
+.clinks a{color:var(--brand-ink);text-decoration:none}
+.mot{border-top:1px solid var(--border);padding:12px 0 4px;display:flex;flex-direction:column;gap:4px}
+.moth{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.moth .mono{font-family:var(--mono);font-size:13px;font-weight:700;margin-left:auto}
+.mot ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.mot li{display:flex;align-items:flex-start;gap:10px;font-size:13px}
+.mot li .cdue{font-size:10.5px;padding:2px 8px;margin-top:1px;min-width:62px;text-align:center}
+.mot li .tx{flex:1;min-width:0;color:var(--text-2);font-weight:600}
+.mot li .btn{flex:none;padding:4px 10px;font-size:12px}
+.mot li .added{font-size:11.5px;font-weight:700;white-space:nowrap}
+.cchart{width:100%;height:80px;display:block;margin:0 0 4px}
+.cchart polyline{fill:none;stroke:var(--brand);stroke-width:2;vector-effect:non-scaling-stroke}
+.cchart circle{fill:var(--brand)}
+.cswatch{display:flex;flex-wrap:wrap;gap:8px}
+.cswatch button{width:30px;height:30px;border-radius:50%;background:var(--sw);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--border-strong);cursor:pointer;padding:0}
+.cswatch button.on{box-shadow:0 0 0 2.5px var(--brand)}
+.plate-in{font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.renew{margin-top:18px;padding:14px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border)}
+@media (max-width:520px){
+  .cmain{grid-template-columns:92px minmax(0,1fr);gap:12px}
+  .carsvg{width:92px}
+}
