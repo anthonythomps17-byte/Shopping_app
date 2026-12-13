@@ -68,3 +68,4 @@
   .cmain{grid-template-columns:92px minmax(0,1fr);gap:12px}
   .carsvg{width:92px}
 }
+.cjob .jtag{display:table;font-size:10px;padding:1px 7px;margin:0 0 3px}

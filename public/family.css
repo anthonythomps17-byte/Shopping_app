@@ -1,0 +1,15 @@
+/* Family (public/family.js); rows, chips and history use the Cars styles in cars.css */
+#famBody{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#famBody .crow .fic{font-size:20px;width:28px;text-align:center;flex:none}
+.fperson{display:flex;flex-direction:column;gap:12px}
+.fperson .ctop{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}
+.fperson .ctop h3{margin:0 0 4px;font-size:18px}
+.fperson .fsub{font-size:13px;font-weight:650}
+.fperson .factions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.fch{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 4px;font-size:14px}
+.fch span{font-size:12px;color:var(--muted);font-weight:650;text-align:right}
+.fbox{width:24px;height:24px;border-radius:7px;border:2px solid var(--border-strong);background:var(--surface);display:grid;place-items:center;cursor:pointer;flex:none;padding:0;color:#fff}
+.fbox.on{background:var(--success);border-color:var(--success)}
+.fbox svg{width:14px;height:14px}
+.fmd{display:grid;grid-template-columns:80px minmax(0,1fr) 110px;gap:8px}
+@media (max-width:420px){.fmd{grid-template-columns:72px minmax(0,1fr) 84px}}

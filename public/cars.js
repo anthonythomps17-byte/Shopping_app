@@ -35,14 +35,14 @@ try { const t = localStorage.getItem('shop_cartab'); if (CAR_TABS.includes(t)) c
 const carObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 function carBlank() {
   return { id: uid(), name: '', reg: '', colour: CAR_COLOURS[0][0], added: Date.now(),
-    dues: Object.fromEntries(CAR_DUES.map(([k]) => [k, { date: '', note: '', none: false }])), jobs: [], log: [], miles: [], mots: [] };
+    dues: Object.fromEntries(CAR_DUES.map(([k]) => [k, { date: '', note: '', none: false }])), jobs: [], log: [], miles: [], mots: [], skip: [] };
 }
 function carFix(c) {
   const o = Object.assign(carBlank(), carObj(c) ? c : {});
   if (typeof o.id !== 'string') o.id = uid();
   o.dues = carObj(o.dues) ? o.dues : {};
   for (const [k] of CAR_DUES) o.dues[k] = Object.assign({ date: '', note: '', none: false }, carObj(o.dues[k]) ? o.dues[k] : {});
-  for (const k of ['jobs', 'log', 'miles', 'mots']) o[k] = Array.isArray(o[k]) ? o[k].filter(x => carObj(x) && typeof x.id === 'string') : [];
+  for (const k of ['jobs', 'log', 'miles', 'mots', 'skip']) o[k] = Array.isArray(o[k]) ? o[k].filter(x => carObj(x) && typeof x.id === 'string') : [];
   return o;
 }
 const carsFix = a => (Array.isArray(a) ? a : []).filter(carObj).map(carFix);
@@ -74,6 +74,30 @@ function carAllDues() {
 // due within 30 days, or late
 const carSoon = () => carAllDues().filter(x => x.info.days <= 30);
 const carLatestMiles = c => c.miles.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.miles - b.miles).pop();
+// The most recent test; on a fail-then-retest day the pass wins.
+const carLastMot = c => c.mots.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.result === 'PASS' ? -1 : 1) - (b.result === 'PASS' ? -1 : 1))[0];
+// A to-do job made from an MOT advisory or defect.
+function carJobFromMot(t, i) {
+  const it = t.items[i];
+  return { id: uid(), title: carShort(it.text), spot: carGuessSpot(it.text), note: carOk(t.date) ? `From the MOT on ${carDate(t.date)}` : 'From the MOT', added: Date.now(), mot: `${t.id}:${i}`, kind: it.type };
+}
+// Put the latest test's advisories and defects on the to-do list, once each.
+// Skips ones already on the list (or done, or deleted by you) and ones whose
+// wording matches a job that's already there, e.g. the same advisory from last year.
+function carAutoJobs(c) {
+  const t = carLastMot(c);
+  if (!t) return 0;
+  const seen = new Set(c.jobs.map(j => j.mot).concat(c.log.map(e => e.mot), c.skip.map(x => x.id)).filter(Boolean));
+  const titles = new Set(c.jobs.map(j => j.title.toLowerCase()));
+  let n = 0;
+  t.items.forEach((it, i) => {
+    if (it.type === 'PRS' || !it.text || seen.has(`${t.id}:${i}`)) return;
+    const j = carJobFromMot(t, i);
+    if (titles.has(j.title.toLowerCase())) return;
+    titles.add(j.title.toLowerCase()); c.jobs.push(j); n++;
+  });
+  return n;
+}
 const carMotsSorted = c => c.mots.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 const carItemCls = t => ({ DANGEROUS: 'late', MAJOR: 'late', FAIL: 'late', PRS: 'soon', MINOR: 'soon', ADVISORY: 'plain' })[t] || 'plain';
 const carItemName = t => ({ DANGEROUS: 'Dangerous', MAJOR: 'Major', FAIL: 'Fail', PRS: 'Fixed at test', MINOR: 'Minor', ADVISORY: 'Advisory', 'USER ENTERED': 'Note' })[t] || 'Note';
@@ -103,7 +127,7 @@ function carSvg(c) {
 /* ----- drawing ----- */
 function carPlate(c) { return c.reg ? `<span class="plate">${esc(carRegNice(c.reg))}</span>` : ''; }
 function carJobRow(c, j) {
-  return `<button class="cjob" data-c="job" data-j="${j.id}"><span class="dot"></span><span class="t"><b>${esc(j.title)}</b><small>${esc([CAR_SPOTS[j.spot], j.note].filter(Boolean).join(' · '))}</small></span><span class="cdone" data-c="job-done" data-j="${j.id}" role="button" aria-label="Mark done" title="Mark done">${ico('check')}</span></button>`;
+  return `<button class="cjob" data-c="job" data-j="${j.id}"><span class="dot"></span><span class="t"><b>${j.kind ? `<span class="cdue ${carItemCls(j.kind)} jtag">MOT ${carItemName(j.kind).toLowerCase()}</span>` : ''}${esc(j.title)}</b><small>${esc([CAR_SPOTS[j.spot], j.note].filter(Boolean).join(' · '))}</small></span><span class="cdone" data-c="job-done" data-j="${j.id}" role="button" aria-label="Mark done" title="Mark done">${ico('check')}</span></button>`;
 }
 function carDueRow(c, k) {
   const i = carDueInfo(k, c.dues[k]), note = c.dues[k].note;
@@ -182,7 +206,7 @@ function carMotTab() {
   return `${chips}
     <div class="card" data-car="${c.id}"><h3>MOT history ${carPlate(c)}</h3>
       <div class="actions"><button class="btn solid" data-c="lookup">${ico('search')}Look it up</button><button class="btn" data-c="paste">Paste from gov.uk</button></div>
-      <p class="note">Brings in each test’s mileage, advisories and defects, and the next MOT date. Turn any advisory into a job with <b>+ Job</b>.</p>
+      <p class="note">Brings in each test’s mileage, advisories and defects, and the next MOT date. The latest test’s advisories and defects go on the to-do list by themselves; add an older one with <b>+ Job</b>.</p>
       ${tests.length ? tests.slice(0, 3).map((t, i) => test(t, i === 0)).join('') + (tests.length > 3 ? `<details class="chist"><summary>Older tests (${tests.length - 3})</summary>${tests.slice(3).map(t => test(t, false)).join('')}</details>` : '') : '<p class="note">No MOT history yet.</p>'}
     </div>
     <div class="card" data-car="${c.id}"><h3>Mileage<span class="sub">${c.miles.length ? carNum(carLatestMiles(c).miles) + ' miles' : ''}</span></h3>
@@ -235,7 +259,7 @@ function carClick(e) {
   if (a === 'adv-job') {
     const t = c.mots.find(x => x.id === b.dataset.t), it = t && t.items[+b.dataset.i];
     if (!it) return;
-    c.jobs.push({ id: uid(), title: carShort(it.text), spot: carGuessSpot(it.text), note: `${carItemName(it.type)} at MOT${carOk(t.date) ? ' ' + carDate(t.date) : ''}`, added: Date.now(), mot: `${t.id}:${b.dataset.i}` });
+    c.jobs.push(carJobFromMot(t, +b.dataset.i));
     save(); render(); toast(`Added to ${carName(c)}’s jobs`);
   }
 }
@@ -294,7 +318,7 @@ function carJobSheet(c, j, spot) {
         if (isNew) c.jobs.push({ id: uid(), added: Date.now(), ...x });
         save(); closeSheet(); render();
       };
-      if ($('jDel')) $('jDel').onclick = () => { closeSheet(); withUndo(`Deleted ${j.title}`, () => { c.jobs = c.jobs.filter(q => q.id !== j.id); }); };
+      if ($('jDel')) $('jDel').onclick = () => { closeSheet(); withUndo(`Deleted ${j.title}`, () => { c.jobs = c.jobs.filter(q => q.id !== j.id); if (j.mot && !c.skip.some(x => x.id === j.mot)) c.skip.push({ id: j.mot }); }); };
       if ($('jDone')) $('jDone').onclick = () => carDoneSheet(c, j);
     },
   });
@@ -488,6 +512,8 @@ function carApplyMot(c, got, ves) {
   if (ves && carOk(ves.taxDue) && ves.taxDue !== c.dues.tax.date) { c.dues.tax.date = ves.taxDue; said.push(`tax due ${carDate(ves.taxDue)}`); }
   const make = [got.make || (ves && ves.make) || '', got.model || ''].filter(Boolean).map(s => s.toLowerCase().replace(/\b[a-z]/g, ch => ch.toUpperCase())).join(' ');
   if (!c.name && make) c.name = make;
+  const jobs = carAutoJobs(c);
+  if (jobs) said.push(`${plural(jobs, 'job')} from the latest MOT`);
   return said;
 }
 function carPasteSheet(c) {
