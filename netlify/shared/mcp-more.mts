@@ -135,6 +135,19 @@ function pocket(data: Any) {
   P.iou = Array.isArray(P.iou) ? P.iou : [];
   return P as Any;
 }
+// As pkSplit in public/index.html: what finished weeks (up to last Sunday) earned and
+// isn't paid yet, and this week so far (IOUs come off the week they were given in)
+function pkSplit(P: Any, t: string) {
+  const m0 = mondayOf(t), wk = (at: number) => mondayOf(ukNow(new Date(at)).date);
+  let past = 0, now = 0;
+  for (const m of Object.keys(P.weeks)) { const e = pkStats(P, pkWeek(P, m), m, t).earned; if (m < m0) past += e; else now += e; }
+  const paid = P.paid.reduce((s: number, x: Any) => s + (x.amt || 0), 0);
+  const iouPast = P.iou.filter((x: Any) => wk(x.at) < m0).reduce((s: number, x: Any) => s + (x.amt || 0), 0);
+  const iouNow = P.iou.reduce((s: number, x: Any) => s + (x.amt || 0), 0) - iouPast;
+  let ready = r2(past - paid - iouPast), week = r2(now - iouNow);
+  if (ready < 0) { week = r2(week + ready); ready = 0; }
+  return { ready, week, lastSunday: addDays(m0, -1) };
+}
 function findChore(P: Any, w: Any, a: Any) {
   const ref = need(a, 'chore');
   return w.chores.find((c: Any) => c.id === ref || norm(c.name) === norm(ref)) || fail(`No chore “${ref}”. The chores are: ${w.chores.map((c: Any) => c.name).join(', ')}.`);
@@ -187,7 +200,7 @@ export const MORE_TOOLS = [
   tool('tick_chore', 'Tick (or untick) a chore for a day. Ticks made here count as a parent’s, so they don’t need an OK.', { chore: S.str('Chore name or id.'), date: S.str('YYYY-MM-DD, default today.'), done: S.bool('True (default) to tick, false to untick.') }, ['chore']),
   tool('check_ticks', 'OK the ticks made on the child’s phone (the money then goes in the pot), or send them back as not done. Without date and chore, it does all of them.', { approve: S.bool('True to OK, false to send back.'), date: S.str('Only this day, YYYY-MM-DD. Optional.'), chore: S.str('Only this chore. Optional.') }, ['approve']),
   tool('add_iou', 'Record money given early (e.g. £2 for Roblox); it comes off the pot.', { amount: S.num('Amount in pounds.'), note: S.str('What it was for. Optional.') }, ['amount']),
-  tool('pay_out', 'Record pocket money paid out of the pot.', { amount: S.num('Amount in pounds.') }, ['amount']),
+  tool('pay_out', 'Record pocket money paid out of the pot: an amount, or up_to_last_week to pay everything finished weeks earned (up to last Sunday) that hasn’t been paid.', { amount: S.num('Amount in pounds.'), up_to_last_week: S.bool('Pay what’s owed up to last Sunday.') }),
   // Meals
   tool('get_meal_plan', 'Meals planned between two dates (default this week and next).', { from: S.str('YYYY-MM-DD. Optional.'), to: S.str('YYYY-MM-DD. Optional.') }),
   tool('plan_meal', 'Plan a meal for a day, from a saved recipe (recipe_id or recipe title) or just a name. Doesn’t add anything to the shopping list. Some meals last more than one night: the nights after show as leftovers.', { date: S.str('YYYY-MM-DD.'), recipe_id: S.str('Id of a saved recipe.'), title: S.str('Recipe title, or the meal’s name.'), serves: S.num('How many. Optional.'), nights: S.num('How many nights it lasts, 1 to 3. Optional; defaults to what the recipe usually lasts.') }, ['date']),
@@ -380,7 +393,7 @@ export async function callMoreTool(name: string, a: Any, io: Io): Promise<unknow
         thisWeek: st.days.map((x, i) => ({ day: DAYS[i], date: x.date, chores: x.cs.map((c: Any, j: number) => ({ chore: c.name, status: x.marks[j] })) })),
         statusKey: { ok: 'done and OK’d', wait: 'ticked, waiting for a parent’s OK', back: 'sent back as not done', miss: 'missed', todo: 'still to do' },
         earnedThisWeek: st.earned, earnedAllTime: r2(earned), paidOut: r2(paid), ious: P.iou.map((x: Any) => ({ amount: x.amt, note: x.note || '', at: new Date(x.at).toISOString().slice(0, 10) })),
-        pot: r2(earned - paid - iou) };
+        pot: r2(earned - paid - iou), ...(sp => ({ readyToPay: sp.ready, readyToPayNote: `earned up to Sunday ${sp.lastSunday} and not paid yet`, thisWeekSoFar: sp.week }))(pkSplit(P, t)) };
     }
     case 'tick_chore': {
       const date = dateArg(a, 'date', t);
@@ -413,13 +426,14 @@ export async function callMoreTool(name: string, a: Any, io: Io): Promise<unknow
       });
     }
     case 'add_iou': case 'pay_out': {
-      const amt = money(a, 'amount');
-      if (!amt) fail('amount must be more than zero.');
+      const upTo = name === 'pay_out' && a.up_to_last_week === true, amt0 = upTo ? 0 : money(a, 'amount');
+      if (!upTo && !amt0) fail('amount must be more than zero (or use up_to_last_week).');
       return write(d => {
-        const P = pocket(d);
+        const P = pocket(d), sp = upTo ? pkSplit(P, t) : null, amt = upTo ? sp!.ready : amt0!;
+        if (upTo && !(amt > 0)) fail(`Nothing to pay: everything up to Sunday ${sp!.lastSunday} has been paid.`);
         if (name === 'add_iou') P.iou.push({ id: uid(), at: Date.now(), amt, note: str(a, 'note') });
-        else P.paid.unshift({ id: uid(), at: Date.now(), amt });
-        return { recorded: name === 'add_iou' ? 'IOU' : 'payout', amount: amt };
+        else P.paid.unshift({ id: uid(), at: Date.now(), amt, ...(upTo ? { upTo: sp!.lastSunday } : {}) });
+        return { recorded: name === 'add_iou' ? 'IOU' : 'payout', amount: amt, ...(upTo ? { upTo: sp!.lastSunday } : {}) };
       });
     }
 
