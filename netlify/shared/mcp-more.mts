@@ -190,7 +190,8 @@ export const MORE_TOOLS = [
   tool('pay_out', 'Record pocket money paid out of the pot.', { amount: S.num('Amount in pounds.') }, ['amount']),
   // Meals
   tool('get_meal_plan', 'Meals planned between two dates (default this week and next).', { from: S.str('YYYY-MM-DD. Optional.'), to: S.str('YYYY-MM-DD. Optional.') }),
-  tool('plan_meal', 'Plan a meal for a day, from a saved recipe (recipe_id or recipe title) or just a name. Doesn’t add anything to the shopping list.', { date: S.str('YYYY-MM-DD.'), recipe_id: S.str('Id of a saved recipe.'), title: S.str('Recipe title, or the meal’s name.'), serves: S.num('How many. Optional.') }, ['date']),
+  tool('plan_meal', 'Plan a meal for a day, from a saved recipe (recipe_id or recipe title) or just a name. Doesn’t add anything to the shopping list. Some meals last more than one night: the nights after show as leftovers.', { date: S.str('YYYY-MM-DD.'), recipe_id: S.str('Id of a saved recipe.'), title: S.str('Recipe title, or the meal’s name.'), serves: S.num('How many. Optional.'), nights: S.num('How many nights it lasts, 1 to 3. Optional; defaults to what the recipe usually lasts.') }, ['date']),
+  tool('move_meal', 'Move a planned meal to another day, or change how many nights it lasts. With swap (the default), a meal already on that day moves to this one’s old day. With push_back, this meal and every meal after it (not yet cooked) move one day later instead.', { meal_id: S.str('Id of the meal.'), date: S.str('New day, YYYY-MM-DD.'), swap: S.bool('Swap with what’s on that day. Default true.'), nights: S.num('How many nights it lasts, 1 to 3.'), push_back: S.bool('Move this and every later meal back a day.') }, ['meal_id']),
   tool('remove_meal', 'Take a meal off the plan.', { meal_id: S.str('Id of the meal.') }, ['meal_id']),
   // Receipts
   tool('record_receipt', `Record a shopping receipt (read it from the photo first). Each item's price is kept so the app's cost estimates get more accurate, each is checked against the shopping list, and the receipt is saved to the shopping history. Things that were on the list are taken off it (as bought); the answer says what was bought that wasn't on the list, and what's still on the list. If a shop was already finished in the app that day, the receipt fills it in with the real prices instead of making a second one. Give plain item names ("Semi-skimmed milk 4 pints", not "TSCO SS MLK 2.272L"), and tag items so questions like "what treats did we buy this month" can be answered later.`, {
@@ -426,7 +427,8 @@ export async function callMoreTool(name: string, a: Any, io: Io): Promise<unknow
       const from = dateArg(a, 'from', mondayOf(t)), to = dateArg(a, 'to', addDays(mondayOf(t), 13));
       const { rev, data } = await io.load();
       return { rev, from, to, meals: (Array.isArray(data.meals) ? data.meals : []).filter((m: Any) => m.date >= from && m.date <= to).sort((x: Any, y: Any) => x.date.localeCompare(y.date))
-        .map((m: Any) => ({ id: m.id, date: m.date, title: m.title, serves: m.serves || null, recipe_id: m.rid || null, cooked: !!m.cooked })) };
+        .map((m: Any) => ({ id: m.id, date: m.date, title: m.title, serves: m.serves || null, nights: Math.max(1, Math.round(Number(m.days) || 1)), recipe_id: m.rid || null, cooked: !!m.cooked })),
+        note: 'A meal with nights above 1 is also eaten (as leftovers) on the nights after its date.' };
     }
     case 'plan_meal': {
       const date = dateArg(a, 'date');
@@ -436,9 +438,27 @@ export async function callMoreTool(name: string, a: Any, io: Io): Promise<unknow
         const title = r ? r.title : capFirst(need(a, 'title'));
         const serves = a.serves === undefined ? (r && r.serves) || 1 : Math.max(1, Math.round(Number(a.serves)) || 1);
         if (!Array.isArray(d.meals)) d.meals = [];
-        const meal = { id: uid(), date, rid: r ? r.id : '', title, serves, cooked: false };
+        const nights = a.nights === undefined ? (r && r.lasts > 1 ? r.lasts : 1) : Math.min(3, Math.max(1, Math.round(Number(a.nights)) || 1));
+        const meal: Any = { id: uid(), date, rid: r ? r.id : '', title, serves, cooked: false, ...(nights > 1 ? { days: nights } : {}) };
         d.meals.push(meal);
-        return { meal: { id: meal.id, date, title, serves, recipe_id: meal.rid || null } };
+        return { meal: { id: meal.id, date, title, serves, nights, recipe_id: meal.rid || null } };
+      });
+    }
+    case 'move_meal': {
+      const to = str(a, 'date') ? dateArg(a, 'date') : '';
+      return write(d => {
+        const meals = Array.isArray(d.meals) ? d.meals : [], m = meals.find((x: Any) => x.id === need(a, 'meal_id')) || fail('No meal with that id.');
+        const from = m.date, moved: string[] = [];
+        if (a.push_back === true) {
+          for (const x of meals) if (x.date >= from && !x.cooked) { x.date = addDays(x.date, 1); moved.push(`${x.title} → ${x.date}`); }
+        } else if (to && to !== from) {
+          const there = meals.filter((x: Any) => x.date === to && x.id !== m.id);
+          m.date = to; moved.push(`${m.title} → ${to}`);
+          if (a.swap !== false) for (const x of there) { x.date = from; moved.push(`${x.title} → ${from}`); }
+        }
+        if (a.nights !== undefined) { const n = Math.min(3, Math.max(1, Math.round(Number(a.nights)) || 1)); if (n > 1) m.days = n; else delete m.days; }
+        if (!moved.length && a.nights === undefined) fail('Give a new date, nights, or push_back.');
+        return { moved, meal: { id: m.id, date: m.date, title: m.title, nights: Math.max(1, Math.round(Number(m.days) || 1)) } };
       });
     }
     case 'remove_meal': return write(d => {

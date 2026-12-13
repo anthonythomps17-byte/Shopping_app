@@ -184,7 +184,9 @@ function roundUp(data: Any, today: string, p: Prefs): Reminder | null {
   else bits.push('Nothing due this week');
   const meals = Array.isArray(data.meals) ? data.meals : [];
   if (meals.length) {
-    const days = new Set(meals.filter((m: Any) => isIso(m?.date) && m.date > today && m.date <= end).map((m: Any) => m.date));
+    // a meal that lasts two nights covers the next night too
+    const days = new Set<string>();
+    for (const m of meals) if (isIso(m?.date)) for (let k = 0; k < Math.min(4, Math.max(1, Math.round(Number(m.days) || 1))); k++) { const d = plusDays(m.date, k); if (d > today && d <= end) days.add(d); }
     bits.push(days.size ? `meals planned for ${days.size} of 7 days` : 'no meals planned yet');
   }
   if (wk) bits.push(`${wk.name || 'Pocket money'}: ${wk.done} of ${wk.total} jobs, £${wk.earned.toFixed(2)} earned`);
