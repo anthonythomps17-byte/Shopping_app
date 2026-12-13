@@ -3945,6 +3945,70 @@ function pkTotals() {
   const paid = P.paid.reduce((a, x) => a + x.amt, 0), iou = P.iou.reduce((a, x) => a + x.amt, 0), r = n => Math.round(n * 100) / 100;
   return { earned: r(earned), paid: r(paid), iou: r(iou), owed: r(earned - paid - iou), stars };
 }
+// The pot, split in two: what finished weeks (up to last Sunday) earned that hasn't been
+// paid yet, and this week so far. IOUs come off the week they were given in, so one given
+// this week comes off this week's money, not off what's owed from before.
+function pkSplit() {
+  const P = S.pocket, m0 = pkMonday(), r = n => Math.round(n * 100) / 100;
+  let past = 0, now = 0;
+  for (const [m, w] of Object.entries(P.weeks)) { const e = pkStats(w, m).earned; if (m < m0) past += e; else now += e; }
+  const paid = P.paid.reduce((a, x) => a + x.amt, 0);
+  const iouPast = P.iou.filter(x => mondayOf(isoDay(new Date(x.at))) < m0).reduce((a, x) => a + x.amt, 0);
+  const iouNow = P.iou.reduce((a, x) => a + x.amt, 0) - iouPast;
+  let ready = r(past - paid - iouPast), week = r(now - iouNow);
+  // paid out more than the old weeks earned: the rest comes off this week
+  if (ready < 0) { week = r(week + ready); ready = 0; }
+  return { ready, week, total: r(ready + week), lastSunday: addDays(m0, -1) };
+}
+// Which past weeks have been paid. An IOU comes off the week it was given in; payments
+// then cover the oldest weeks first.
+function pkPaidWeeks() {
+  const P = S.pocket, m0 = pkMonday(), weeks = Object.keys(P.weeks).filter(m => m < m0).sort();
+  const owe = Object.fromEntries(weeks.map(m => [m, pkStats(P.weeks[m], m).earned]));
+  let credit = P.paid.reduce((a, x) => a + x.amt, 0);
+  for (const x of P.iou) {
+    const m = mondayOf(isoDay(new Date(x.at)));
+    if (m >= m0) continue;
+    const off = Math.min(x.amt, owe[m] || 0);
+    if (m in owe) owe[m] -= off;
+    credit += x.amt - off; // more than that week earned: the rest counts against the others
+  }
+  const out = {};
+  for (const m of weeks) {
+    const e = Math.round(owe[m] * 100) / 100;
+    if (!pkStats(P.weeks[m], m).earned) continue;
+    if (!e) continue;
+    if (credit >= e - 0.005) { out[m] = { paid: true }; credit -= e; }
+    else if (credit > 0.005) { out[m] = { part: Math.round((e - credit) * 100) / 100 }; credit = 0; }
+    else out[m] = { owed: e };
+  }
+  return out;
+}
+function pkPaySheet() {
+  const sp = pkSplit(), sun = dayLabel(sp.lastSunday, { weekday: 'short', day: 'numeric', month: 'short' });
+  const opt = (v, title, sub, on) => `<label class="chk"><input type="radio" name="pyWhat" value="${v}"${on ? ' checked' : ''}><span class="nm">${title}<small>${sub}</small></span></label>`;
+  openSheet({
+    title: 'Pay out',
+    body: `<p class="note" style="margin:0 0 8px">Finished weeks (up to ${esc(sun)}) are ready to pay. This week isn’t finished yet, so its money can still change.</p>
+      ${sp.ready > 0 ? opt('ready', `Up to last Sunday · <b>${gbp(sp.ready)}</b>`, `Everything earned up to ${esc(sun)} that hasn’t been paid`, true) : `<p class="note" style="margin:0 0 6px"><b>Nothing to pay from finished weeks</b>: they’ve all been paid.</p>`}
+      ${sp.week > 0 ? opt('all', `Including this week so far · <b>${gbp(sp.total)}</b>`, `Adds this week’s ${gbp(sp.week)} so far`, sp.ready <= 0) : ''}
+      ${opt('other', 'Another amount', '', sp.ready <= 0 && sp.week <= 0)}
+      <div class="field" style="margin-top:6px"><div class="money"><input class="input" id="pyAmt" inputmode="decimal" placeholder="0.00"></div></div>`,
+    foot: `<div class="actions"><button class="btn" data-close>Cancel</button><button class="btn solid" id="pyOk">${ico('coin')}Pay out</button></div>`,
+    mount: body => {
+      const what = () => (body.querySelector('input[name="pyWhat"]:checked') || {}).value;
+      $('pyAmt').onfocus = () => { body.querySelector('input[value="other"]').checked = true; };
+      $('pyOk').onclick = () => {
+        const w = what(), n = w === 'ready' ? sp.ready : w === 'all' ? sp.total : pkNum(parseFloat(String($('pyAmt').value).replace(/[£,\s]/g, '')), NaN);
+        if (!(n > 0)) { toast('Enter how much was paid', { err: true }); return $('pyAmt').focus(); }
+        closeSheet();
+        withUndo(`Paid out ${gbp(n)}${w === 'ready' ? ` (up to ${dayLabel(sp.lastSunday, { day: 'numeric', month: 'short' })})` : ''}`, () => {
+          S.pocket.paid.unshift({ id: uid(), at: Date.now(), amt: n, ...(w === 'ready' ? { upTo: sp.lastSunday } : {}) });
+        });
+      };
+    },
+  });
+}
 // IOUs given during a week (Monday to Sunday)
 const pkWeekIous = m => S.pocket.iou.filter(x => mondayOf(isoDay(new Date(x.at))) === m).sort((a, b) => a.at - b.at);
 function pkIouSheet() {
@@ -4050,7 +4114,7 @@ function pkHero() {
     <div class="hero-top"><div>
       <div class="eyebrow">${name ? `${esc(name)}’s pocket money` : 'Pocket money'}</div>
       <div class="hero-net">${pkPot(tot.owed)}<small>${tot.owed < 0 ? 'paid ahead' : 'in the pot'}</small></div>
-      <div class="hero-meta"><span class="hero-pill">${st.done}/${st.total} this week</span>${streak ? `<span class="hero-pill">🔥 ${plural(streak, 'day')}</span>` : ''}<span class="hero-pill">⭐ ${tot.stars}</span><span>${msg}</span>${(i => i ? `<span>🧾 ${gbp(i)} IOU taken off</span>` : '')(r2(pkWeekIous(pkMonday()).reduce((a, x) => a + x.amt, 0)))}${pend && !st.full ? `<span>⏳ ${pend} waiting for a parent’s OK${pkWaitingMoney() > 0 ? ` (${gbp(pkWaitingMoney())} more once checked)` : ''}</span>` : ''}</div>
+      <div class="hero-meta">${(sp => sp.ready > 0 && sp.week > 0 ? `<span class="hero-pill">💷 ${gbp(sp.ready)} from past weeks + ${gbp(sp.week)} this week</span>` : '')(pkSplit())}<span class="hero-pill">${st.done}/${st.total} this week</span>${streak ? `<span class="hero-pill">🔥 ${plural(streak, 'day')}</span>` : ''}<span class="hero-pill">⭐ ${tot.stars}</span><span>${msg}</span>${(i => i ? `<span>🧾 ${gbp(i)} IOU taken off</span>` : '')(r2(pkWeekIous(pkMonday()).reduce((a, x) => a + x.amt, 0)))}${pend && !st.full ? `<span>⏳ ${pend} waiting for a parent’s OK${pkWaitingMoney() > 0 ? ` (${gbp(pkWaitingMoney())} more once checked)` : ''}</span>` : ''}</div>
     </div>${pkKid && S.pocket.pin ? `<div class="hero-acts">${pkParent() ? `<button class="btn lockb" data-pk="lock" title="Parent bits are unlocked">🔓 Lock</button>` : `<button class="btn lockb" data-pk="unlock">🔒 Parent</button>`}</div>` : ''}</div>
     <div class="gbar" role="progressbar" aria-label="This week’s boxes ticked" aria-valuemin="0" aria-valuemax="${st.total}" aria-valuenow="${st.done}"><span style="width:${st.total ? st.done / st.total * 100 : 0}%"></span></div>`;
 }
@@ -4213,7 +4277,8 @@ function pkCheckHtml() {
   </div>`;
 }
 function pkMoneyHtml() {
-  const P = S.pocket, tot = pkTotals(), w = pkWeek(pkMonday()), st = pkStats(w, pkMonday());
+  const P = S.pocket, tot = pkTotals(), w = pkWeek(pkMonday()), st = pkStats(w, pkMonday()), sp = pkSplit(), paidWk = pkPaidWeeks(), m0 = pkMonday();
+  const sun = dayLabel(sp.lastSunday, { day: 'numeric', month: 'short' }), wait = pkWaitingMoney();
   const rows = [
     ...Object.entries(P.weeks).map(([m, wk]) => ({ at: fromIso(m).getTime(), m, st: pkStats(wk, m) })).filter(x => x.st.total && x.st.done),
     ...P.paid.map(x => ({ at: x.at, pay: x })),
@@ -4221,20 +4286,20 @@ function pkMoneyHtml() {
   ].sort((a, b) => b.at - a.at);
   return `<div class="stack">
     <div class="tiles">
-      <div class="tile"><div class="eyebrow">In the pot</div><b>${pkPot(tot.owed)}</b><small>${tot.owed < 0 ? 'Paid out ahead of earning it' : tot.iou ? 'Earned, less IOUs, not paid out yet' : 'Earned, not paid out yet'}</small></div>
-      <div class="tile"><div class="eyebrow">This week</div><b>${gbp(st.earned)}</b><small>${w.mode === 'all' ? `${gbp(w.pay)} when every box is ticked` : `Up to ${gbp(w.pay)}`}</small></div>
-      <div class="tile"><div class="eyebrow">Earned so far</div><b>${gbp(tot.earned)}</b><small>⭐ ${plural(tot.stars, 'star')}</small></div>
+      <div class="tile pk-ready"><div class="eyebrow">Ready to pay</div><b>${gbp(sp.ready)}</b><small>${sp.ready > 0 ? `Finished weeks, up to Sunday ${esc(sun)}` : `Paid up to Sunday ${esc(sun)}`}</small></div>
+      <div class="tile"><div class="eyebrow">This week so far</div><b>${pkPot(sp.week)}</b><small>${[w.mode === 'all' ? `${gbp(w.pay)} if every box is ticked` : `Up to ${gbp(w.pay)}`, wait > 0 ? `+${gbp(wait)} once checked` : '', sp.week !== r2(st.earned) ? 'after IOUs' : ''].filter(Boolean).join(' · ')}</small></div>
+      <div class="tile"><div class="eyebrow">In the pot</div><b>${pkPot(tot.owed)}</b><small>${tot.owed < 0 ? 'Paid out ahead of earning it' : 'Both together, not paid yet'} · ${gbp(tot.earned)} earned in all</small></div>
       <div class="tile"><div class="eyebrow">Paid out</div><b>${gbp(r2(tot.paid + tot.iou))}</b><small>${[P.paid.length || !P.iou.length ? plural(P.paid.length, 'payment') : '', P.iou.length ? `${gbp(tot.iou)} in IOUs` : ''].filter(Boolean).join(' · ')}</small></div>
     </div>
     <div class="grid2">
       <div class="card">
         <h3>History</h3>
-        <div class="actions" style="margin-bottom:10px"><button class="btn solid" data-pk="pay">${pkParent() ? ico('coin') : '🔒 '}Pay out</button><button class="btn" data-pk="iou">${pkParent() ? ico('plus') : '🔒 '}IOU</button></div>
+        <div class="actions" style="margin-bottom:10px"><button class="btn solid" data-pk="pay">${pkParent() ? ico('coin') : '🔒 '}Pay out${sp.ready > 0 ? ` ${gbp(sp.ready)}` : ''}</button><button class="btn" data-pk="iou">${pkParent() ? ico('plus') : '🔒 '}IOU</button></div>
         ${rows.map(r => r.iou
           ? `<div class="pk-row"><span>🧾</span><span class="lbl">IOU${r.iou.note ? `: ${esc(r.iou.note)}` : ''}<small>${esc(fmtDate(r.at))}</small></span><span class="amt minus">−${gbp(r.iou.amt)}</span><button class="tact del" data-pk="uniou" data-id="${esc(r.iou.id)}" title="Remove" aria-label="Remove this IOU">${ico('trash')}</button></div>`
           : r.pay
-          ? `<div class="pk-row"><span>💷</span><span class="lbl">Paid out<small>${esc(fmtDate(r.at))}</small></span><span class="amt minus">−${gbp(r.pay.amt)}</span><button class="tact del" data-pk="unpay" data-id="${esc(r.pay.id)}" title="Remove" aria-label="Remove this payment">${ico('trash')}</button></div>`
-          : `<div class="pk-row"><span>${r.st.full ? '⭐' : '🗓️'}</span><span class="lbl">Week of ${esc(dayLabel(r.m, { day: 'numeric', month: 'short' }))}<small>${r.st.done}/${r.st.total} boxes${r.st.full ? ' · every box ticked' : ''}</small></span><span class="amt ${r.st.earned ? 'plus' : 'zero'}">+${gbp(r.st.earned)}</span></div>`).join('')
+          ? `<div class="pk-row"><span>💷</span><span class="lbl">Paid out${r.pay.upTo ? ` up to ${esc(dayLabel(r.pay.upTo, { day: 'numeric', month: 'short' }))}` : ''}<small>${esc(fmtDate(r.at))}</small></span><span class="amt minus">−${gbp(r.pay.amt)}</span><button class="tact del" data-pk="unpay" data-id="${esc(r.pay.id)}" title="Remove" aria-label="Remove this payment">${ico('trash')}</button></div>`
+          : `<div class="pk-row"><span>${r.st.full ? '⭐' : '🗓️'}</span><span class="lbl">${r.m === m0 ? 'This week' : `Week of ${esc(dayLabel(r.m, { day: 'numeric', month: 'short' }))}`}<small>${r.st.done}/${r.st.total} boxes${r.st.full ? ' · every box ticked' : ''}${r.m === m0 ? ' · not finished yet' : ''}</small></span>${(p => !p ? '' : p.paid ? '<span class="badge done">Paid</span>' : p.part ? `<span class="badge open">${gbp(p.part)} to pay</span>` : '<span class="badge open">Not paid yet</span>')(paidWk[r.m])}<span class="amt ${r.st.earned ? 'plus' : 'zero'}">+${gbp(r.st.earned)}</span></div>`).join('')
           || '<p class="muted" style="margin:4px 0">Weeks and payments show up here.</p>'}
       </div>
       <div class="card">
@@ -4429,14 +4494,7 @@ $('pkBody').addEventListener('click', e => {
     return pkAsk(() => confirmSheet({ title: 'Reset the week?', text: 'Reset all ticks for this week?', ok: 'Reset week', danger: true,
       onOk: () => { withUndo('Week reset', () => { if (P.weeks[m]) { P.weeks[m].ticks = {}; P.weeks[m].ok = {}; P.weeks[m].no = {}; } }); pkBadge(); } }));
   }
-  if (act === 'pay') return pkAsk(() => {
-    const owed = pkTotals().owed;
-    promptSheet({ title: 'Pay out', label: 'Amount paid', value: owed > 0 ? owed.toFixed(2) : '', placeholder: '0.00', ok: 'Pay out', onOk: v => {
-      const n = pkNum(parseFloat(String(v).replace(/[£,\s]/g, '')), NaN);
-      if (!(n > 0)) return toast('Enter how much was paid', { err: true });
-      withUndo(`Paid out ${gbp(n)}`, () => { P.paid.unshift({ id: uid(), at: Date.now(), amt: n }); });
-    } });
-  });
+  if (act === 'pay') return pkAsk(pkPaySheet);
   if (act === 'iou') return pkAsk(pkIouSheet);
   if (act === 'uniou') return pkAsk(() => withUndo('IOU removed', () => { P.iou = P.iou.filter(x => x.id !== a.dataset.id); }));
   if (act === 'unpay') return pkAsk(() => withUndo('Payment removed', () => { P.paid = P.paid.filter(x => x.id !== a.dataset.id); }));
