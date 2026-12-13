@@ -22,12 +22,13 @@
 // the new copy and tries again, up to 5 times, so a phone saving at the same
 // time is not wiped out. If both change the very same item, the last save wins.
 //
-// Tools: get_lists, get_list, add_item, tick_item, remove_item, create_list,
+// Tools here: get_lists, get_list, add_item, tick_item, remove_item, create_list,
 // get_recipes, get_recipe, add_recipe, update_recipe, remove_recipe.
-// Lists and recipes are the parts of the document the tools touch; meals,
-// containers and the rest are left alone.
+// The rest of the app (an overview, Family, Cars, Pocket money, the meal plan and a
+// read-only look at Wealth) has its tools in netlify/shared/mcp-more.mts.
 import { getDeployStore, getStore } from '@netlify/blobs';
 import type { Config, Context } from '@netlify/functions';
+import { MORE_TOOLS, MoreToolError, callMoreTool } from '../shared/mcp-more.mts';
 
 const SUPPORTED_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const MAX_BODY_BYTES = 1_000_000;
@@ -486,11 +487,20 @@ const TOOLS = [
   },
 ];
 
+// Wealth is kept under its own code, made from the household code the same way the
+// app makes it (derivedCode in public/sync-core.js)
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+async function derivedCode(code: string, label: string) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${label}:${code}`)));
+  return Array.from(h.slice(0, 16), b => CODE_ABC[b & 31]).join('');
+}
+
 async function callTool(
   name: string,
   args: unknown,
   store: ReturnType<typeof households>,
   key: string,
+  code: string,
 ) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new ToolError('Arguments must be an object.');
   const a = args as Record<string, unknown>;
@@ -596,6 +606,21 @@ async function callTool(
     return { rev, ...(result as Record<string, unknown>) };
   }
 
+  if (MORE_TOOLS.some(t => t.name === name)) {
+    return callMoreTool(name, a, {
+      load: async () => {
+        const loaded = await loadHousehold(store, key);
+        if (!loaded) throw new ToolError('No household has that code. Join it in the app first, then try again.');
+        return loaded;
+      },
+      update: mutate => updateHousehold(store, key, mutate),
+      loadWealth: async () => {
+        const got = await store.get(await blobKey(await derivedCode(code, 'wealth')), { type: 'json' });
+        return got && typeof got === 'object' ? got as Record<string, unknown> : null;
+      },
+    });
+  }
+
   throw new ToolError(`Unknown tool: ${name}`);
 }
 
@@ -628,14 +653,14 @@ export default async (req: Request, context: Context) => {
     return rpcOk(id, {
       protocolVersion,
       capabilities: { tools: {} },
-      serverInfo: { name: 'shopping-app', version: '1.1.0' },
+      serverInfo: { name: 'shopping-app', version: '1.2.0' },
     });
   }
 
   if (body.method === 'ping') return rpcOk(id, {});
 
   if (body.method === 'tools/list') {
-    return rpcOk(id, { tools: TOOLS });
+    return rpcOk(id, { tools: [...TOOLS, ...MORE_TOOLS] });
   }
 
   if (body.method === 'tools/call') {
@@ -644,10 +669,10 @@ export default async (req: Request, context: Context) => {
     const store = households(context);
     const key = await blobKey(code);
     try {
-      const result = await callTool(name, params.arguments ?? {}, store, key);
+      const result = await callTool(name, params.arguments ?? {}, store, key, code);
       return rpcOk(id, toolOk(result));
     } catch (e) {
-      if (e instanceof ToolError) return rpcOk(id, toolErr(e.message));
+      if (e instanceof ToolError || e instanceof MoreToolError) return rpcOk(id, toolErr(e.message));
       return rpcOk(id, toolErr('Something went wrong saving the lists. Try again.'));
     }
   }

@@ -1,12 +1,13 @@
-/* Getting around, shared by the Shopping and Wealth pages. The app has five places: Home,
-   Shopping, Pocket money, Cars and Wealth. On a computer the side bar lists them, with the
+/* Getting around, shared by the Shopping and Wealth pages. The app has six places: Home,
+   Shopping, Pocket money, Cars, Family and Wealth. On a computer the side bar lists them, with the
    sections of the one you're in underneath. On a phone the header switches between
    them and the bottom bar shows only the sections of the one you're in. */
-:root{--a-home:#2a78d6;--a-shop:#12b5cb;--a-pocket:#a24fe0;--a-wealth:#1baf7a;--a-cars:#e8692e}
+:root{--a-home:#2a78d6;--a-shop:#12b5cb;--a-pocket:#a24fe0;--a-wealth:#1baf7a;--a-cars:#e8692e;--a-family:#e0457b}
 [data-area="home"]{--sec:var(--a-home)}
 .tab.ahead[data-area="shop"],.area[data-area="shop"]{--sec:var(--a-shop)}
 .tab.ahead[data-area="pocket"],.area[data-area="pocket"]{--sec:var(--a-pocket)}
 .tab[data-area="cars"],.area[data-area="cars"],.hcard[data-area="cars"],#v-cars{--sec:var(--a-cars)}
+.tab[data-area="family"],.area[data-area="family"],.hcard[data-area="family"],#v-family{--sec:var(--a-family)}
 [data-area="wealth"].tab.ahead,.area[data-area="wealth"],.tab.sub[data-area="wealth"]{--sec:var(--a-wealth)}
 .tab.home{--sec:var(--a-home)}
 .hcard[data-area="shop"]{--sec:var(--a-shop)}
@@ -27,6 +28,7 @@
 body[data-area="shop"] .tab.sub[data-area="shop"],
 body[data-area="pocket"] .tab.sub[data-area="pocket"],
 body[data-area="cars"] .tab.sub[data-area="cars"],
+body[data-area="family"] .tab.sub[data-area="family"],
 body[data-area="wealth"] .tab.sub[data-area="wealth"]{display:flex}
 
 /* ---- header switcher (phone) ---- */
@@ -62,8 +64,9 @@ body[data-area="home"],.hcard[data-area="home"]{--ac:var(--a-home)}
 body[data-area="pocket"],.hcard[data-area="pocket"]{--ac:var(--a-pocket)}
 body[data-area="wealth"],.hcard[data-area="wealth"]{--ac:var(--a-wealth)}
 body[data-area="cars"],.hcard[data-area="cars"]{--ac:var(--a-cars)}
+body[data-area="family"],.hcard[data-area="family"]{--ac:var(--a-family)}
 body[data-area="shop"],.hcard[data-area="shop"]{--ac:var(--a-shop)}
-body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],body[data-area="cars"],.hcard[data-area]{
+body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],body[data-area="cars"],body[data-area="family"],.hcard[data-area]{
   --brand:var(--ac);
   --brand-2:color-mix(in srgb,var(--ac) 85%,#000);
   --brand-ink:color-mix(in srgb,var(--ac) 74%,#000);
@@ -71,14 +74,14 @@ body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],body[da
   --brand-grad:linear-gradient(150deg,color-mix(in srgb,var(--ac) 82%,#fff) 0%,var(--ac) 48%,color-mix(in srgb,var(--ac) 84%,#000) 100%);
 }
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) :is(body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],body[data-area="cars"],.hcard[data-area]){
+  :root:not([data-theme="light"]) :is(body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],body[data-area="cars"],body[data-area="family"],.hcard[data-area]){
     --brand:color-mix(in srgb,var(--ac) 88%,#fff);
     --brand-2:var(--ac);
     --brand-ink:color-mix(in srgb,var(--ac) 58%,#fff);
     --brand-soft:color-mix(in srgb,var(--ac) 15%,transparent);
   }
 }
-:root[data-theme="dark"] :is(body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],body[data-area="cars"],.hcard[data-area]){
+:root[data-theme="dark"] :is(body[data-area="home"],body[data-area="pocket"],body[data-area="wealth"],body[data-area="cars"],body[data-area="family"],.hcard[data-area]){
   --brand:color-mix(in srgb,var(--ac) 88%,#fff);
   --brand-2:var(--ac);
   --brand-ink:color-mix(in srgb,var(--ac) 58%,#fff);

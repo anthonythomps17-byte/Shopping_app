@@ -515,6 +515,12 @@ details.trip[open] summary::after{transform:rotate(90deg)}
 .chk .qty{min-width:58px;font-size:13px}
 .chk .nm{flex:1;min-width:0;font-weight:650;font-size:14px}
 .chk .nm small{display:block;font-weight:600;color:var(--muted);font-size:12px}
+.prow{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--surface-3)}
+.prow .chk{flex:1;min-width:0;border-bottom:none}
+.prow>.nm{flex:1;padding:10px 4px;font-size:14px}
+.ptime{width:132px;flex:none;padding:8px 10px}
+.ptime:disabled{opacity:.45}
+.note.warn{color:var(--danger);font-weight:650}
 .chk.off .nm{color:var(--muted)}
 .selbar{display:flex;gap:14px;align-items:center;margin:0 0 4px}
 .selbar .muted{margin-left:auto;font-size:12px;font-weight:650}
@@ -768,6 +774,7 @@ body:not([data-area="shop"]) #leftChip{display:none}
 </style>
 <link rel="stylesheet" href="nav.css">
 <link rel="stylesheet" href="cars.css">
+<link rel="stylesheet" href="family.css">
 </head>
 <body>
 
@@ -811,7 +818,7 @@ body:not([data-area="shop"]) #leftChip{display:none}
   <aside class="rail">
     <button class="brand" data-go-area="home" title="Home">
       <div class="brandmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5v-5h4v5"/></svg></div>
-      <div class="brandtext"><b>Home</b><span>Shopping · Pocket · Cars · Wealth</span></div>
+      <div class="brandtext"><b>Home</b><span>Shopping · Pocket · Cars · Family · Wealth</span></div>
     </button>
     <nav class="tabs" aria-label="Sections">
       <button class="tab home" data-view="home" data-area="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5v-5h4v5"/></svg>Home</button>
@@ -833,6 +840,10 @@ body:not([data-area="shop"]) #leftChip{display:none}
       <button class="tab sub" data-view="cars" data-ct="jobs" data-area="cars"><svg><use href="#i-list"/></svg>Jobs</button>
       <button class="tab sub" data-view="cars" data-ct="due" data-area="cars"><svg><use href="#i-calendar"/></svg>Due<span class="cnt cnt-car-due" hidden></span></button>
       <button class="tab sub" data-view="cars" data-ct="mot" data-area="cars"><svg><use href="#i-check"/></svg>MOT</button>
+      <button class="tab ahead" data-go-area="family" data-area="family" data-app="family"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M2.5 9h19v3.5h-19zM12 9v11.5"/><path d="M12 9c-1.6-3.6-5.6-4.4-5.6-1.8C6.4 9 12 9 12 9zM12 9c1.6-3.6 5.6-4.4 5.6-1.8C17.6 9 12 9 12 9z"/></svg>Family<span class="cnt cnt-fam-a" hidden></span></button>
+      <button class="tab sub" data-view="family" data-ft="soon" data-area="family"><svg><use href="#i-calendar"/></svg>Coming up<span class="cnt cnt-fam" hidden></span></button>
+      <button class="tab sub" data-view="family" data-ft="people" data-area="family"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M2.5 9h19v3.5h-19zM12 9v11.5"/><path d="M12 9c-1.6-3.6-5.6-4.4-5.6-1.8C6.4 9 12 9 12 9zM12 9c1.6-3.6 5.6-4.4 5.6-1.8C17.6 9 12 9 12 9z"/></svg>People</button>
+      <button class="tab sub" data-view="family" data-ft="renew" data-area="family"><svg><use href="#i-repeat"/></svg>Renewals</button>
       <a class="tab ahead" href="wealth/" data-app="wealth" data-area="wealth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="m5 15 4.5-4.5 3.5 3 6-6.5"/><path d="M15 7h4v4"/></svg>Wealth</a>
       <button class="tab setting" data-view="settings"><svg><use href="#i-gear"/></svg>Settings</button>
     </nav>
@@ -851,6 +862,7 @@ body:not([data-area="shop"]) #leftChip{display:none}
         <button class="area" data-go-area="shop" data-area="shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14l-1.3 8.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8z"/><path d="M8.5 10 12 4l3.5 6M9.5 14v2.5M14.5 14v2.5"/></svg><span>Shop</span><i class="n cnt-left-a" hidden></i></button>
         <button class="area" data-go-area="pocket" data-area="pocket"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/></svg><span>Pocket</span><i class="n cnt-pk-a" hidden></i></button>
         <button class="area" data-go-area="cars" data-area="cars" data-app="cars"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a1 1 0 0 1-1-1v-3.2l1.9-5.1A2 2 0 0 1 6.8 6.4h10.4a2 2 0 0 1 1.9 1.3l1.9 5.1V16a1 1 0 0 1-1 1h-1"/><path d="M3.4 12.5h17.2M9.5 17h5"/><circle cx="7.3" cy="17.2" r="2"/><circle cx="16.7" cy="17.2" r="2"/></svg><span>Cars</span><i class="n cnt-car-a" hidden></i></button>
+        <button class="area" data-go-area="family" data-area="family" data-app="family"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M2.5 9h19v3.5h-19zM12 9v11.5"/><path d="M12 9c-1.6-3.6-5.6-4.4-5.6-1.8C6.4 9 12 9 12 9zM12 9c1.6-3.6 5.6-4.4 5.6-1.8C17.6 9 12 9 12 9z"/></svg><span>Family</span><i class="n cnt-fam-a" hidden></i></button>
         <a class="area" href="wealth/" data-app="wealth" data-area="wealth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="m5 15 4.5-4.5 3.5 3 6-6.5"/><path d="M15 7h4v4"/></svg><span>Wealth</span></a>
       </nav>
       <div class="hright">
@@ -977,6 +989,9 @@ body:not([data-area="shop"]) #leftChip{display:none}
         </div>
       </section>
 
+      <!-- ============ FAMILY (family.js) ============ -->
+      <section class="view" id="v-family"><div id="famBody"></div></section>
+
       <!-- ============ CARS (cars.js) ============ -->
       <section class="view" id="v-cars">
         <div id="carBody"></div>
@@ -989,6 +1004,10 @@ body:not([data-area="shop"]) #leftChip{display:none}
             <div class="card" id="syncCard">
               <h3>Share between phones</h3>
               <div id="syncBody"></div>
+            </div>
+            <div class="card" id="pushCard">
+              <h3>Reminders</h3>
+              <div id="pushBody"></div>
             </div>
             <div class="card">
               <h3>Appearance</h3>
@@ -1049,6 +1068,8 @@ body:not([data-area="shop"]) #leftChip{display:none}
 
 <script src="sync-core.js"></script>
 <script src="cars.js"></script>
+<script src="family.js"></script>
+<script src="push.js"></script>
 <script>
 'use strict';
 /* ================= Helpers ================= */
@@ -1386,7 +1407,7 @@ const pkParent = () => !pkKid || !S.pocket.pin || Date.now() < pkUntil;
 const DEFAULT_STAPLES = ['Salt', 'Black pepper', 'Pepper', 'Water', 'Olive oil', 'Vegetable oil', 'Sunflower oil'];
 function blank() {
   const list = { id: uid(), name: 'Shopping', items: [], created: Date.now() };
-  return { v: 1, lists: [list], active: list.id, containers: [], recipes: [], meals: [], catalog: {}, trips: [], stock: {}, pocket: pkFix(), cars: [],
+  return { v: 1, lists: [list], active: list.id, containers: [], recipes: [], meals: [], catalog: {}, trips: [], stock: {}, pocket: pkFix(), cars: [], family: famFix(),
     settings: { theme: 'auto', groupBy: 'aisle', staples: DEFAULT_STAPLES.slice(), prices: 'std', tubeGarlic: true } };
 }
 function fix(s) {
@@ -1398,6 +1419,7 @@ function fix(s) {
   if (!o.stock || typeof o.stock !== 'object' || Array.isArray(o.stock)) o.stock = {};
   o.pocket = pkFix(o.pocket);
   o.cars = carsFix(o.cars);
+  o.family = famFix(o.family);
   if (!o.lists.length) o.lists = blank().lists;
   for (const l of o.lists) { l.items = Array.isArray(l.items) ? l.items : []; for (const i of l.items) i.srcs = Array.isArray(i.srcs) ? i.srcs : []; }
   if (!o.lists.some(l => l.id === o.active)) o.active = o.lists[0].id;
@@ -1527,7 +1549,7 @@ function stopSync() {
   confirmSheet({
     title: 'Stop sharing on this phone?', ok: 'Stop sharing', danger: true,
     text: 'Everything stays on this phone, but changes won’t sync any more. Other phones in the household carry on sharing with each other.',
-    onOk: () => { Y = null; saveSync(); setSync('ok'); toast('Sharing stopped on this phone'); },
+    onOk: () => { if (pushState.on) pushOff(true); Y = null; saveSync(); setSync('ok'); toast('Sharing stopped on this phone'); },
   });
 }
 function sendInvite() {
@@ -1845,7 +1867,7 @@ $('themeSeg').onclick = e => { const b = e.target.closest('[data-theme]'); if (b
 
 /* ================= Views ================= */
 const VIEWS = {
-  home: ['Home', 'Shopping, pocket money and Wealth at a glance'],
+  home: ['Home', 'Everything at a glance'],
   lists: ['Shopping list', 'Tap items to tick them off as they go in the basket'],
   plan: ['Meal plan', 'What you’re cooking this week'],
   containers: ['Containers', 'Groups of items you buy together'],
@@ -1853,18 +1875,19 @@ const VIEWS = {
   history: ['History', 'What you buy, and when'],
   pocket: ['Pocket money', 'Chores, stars and money earned'],
   cars: ['Cars', 'MOT, tax, insurance and jobs'],
+  family: ['Family', 'Birthdays, gift ideas and renewals'],
   settings: ['Settings', 'Sharing, theme, staples and backups'],
 };
 // Each view belongs to one of the app's places: Home, Shopping, Pocket money, Cars (Wealth is its own page)
-const AREA_OF = { home: 'home', lists: 'shop', plan: 'shop', recipes: 'shop', containers: 'shop', history: 'shop', pocket: 'pocket', cars: 'cars', settings: 'settings' };
+const AREA_OF = { home: 'home', lists: 'shop', plan: 'shop', recipes: 'shop', containers: 'shop', history: 'shop', pocket: 'pocket', cars: 'cars', family: 'family', settings: 'settings' };
 let view = 'home', lastShop = 'lists';
 try { const v = localStorage.getItem('shop_view'); if (VIEWS[v]) view = v; } catch {}
 try { const v = localStorage.getItem('shop_last'); if (AREA_OF[v] === 'shop') lastShop = v; } catch {}
 if (view === 'settings' && !pkParent()) view = 'pocket';
-if (view === 'cars' && pkKid) view = 'home';
+if ((view === 'cars' || view === 'family') && pkKid) view = 'home';
 function setView(v) {
   if (v === 'settings' && !pkParent()) return pkAsk(() => setView('settings'), 'Settings are for parents. Enter the PIN');
-  if (v === 'cars' && pkKid) v = 'home';
+  if ((v === 'cars' || v === 'family') && pkKid) v = 'home';
   view = v;
   try { localStorage.setItem('shop_view', v); } catch {}
   if (AREA_OF[v] === 'shop') { lastShop = v; try { localStorage.setItem('shop_last', v); } catch {} }
@@ -1872,7 +1895,7 @@ function setView(v) {
   window.scrollTo(0, 0);
 }
 // Shopping opens where you left it; Pocket money opens on the screen you last used
-function goArea(a) { setView(a === 'shop' ? lastShop : ['pocket', 'cars', 'settings'].includes(a) ? a : 'home'); }
+function goArea(a) { setView(a === 'shop' ? lastShop : ['pocket', 'cars', 'family', 'settings'].includes(a) ? a : 'home'); }
 function goPocket(t) {
   pkTab = t; pkWeekOff = 0; pkRepOff = 0;
   try { localStorage.setItem('shop_pktab', pkTab); } catch {}
@@ -1885,6 +1908,7 @@ document.addEventListener('click', e => {
   if (!b) return;
   if (b.dataset.pt) return goPocket(b.dataset.pt);
   if (b.dataset.ct) return goCars(b.dataset.ct);
+  if (b.dataset.ft) return goFamily(b.dataset.ft);
   setView(b.dataset.view);
 });
 $('leftChip').onclick = () => setView('lists');
@@ -1893,13 +1917,13 @@ $('leftChip').onclick = () => setView('lists');
 function paintBar() {
   const tc = document.querySelector('meta[name="theme-color"]'), th = S.settings.theme;
   const dark = th === 'dark' || (th !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  if (tc) tc.content = dark ? '#16202b' : { home: '#2a78d6', pocket: '#a24fe0', cars: '#e8692e' }[AREA_OF[view]] || '#12b5cb';
+  if (tc) tc.content = dark ? '#16202b' : { home: '#2a78d6', pocket: '#a24fe0', cars: '#e8692e', family: '#e0457b' }[AREA_OF[view]] || '#12b5cb';
 }
 function paintTabs() {
   const area = AREA_OF[view];
   document.body.dataset.area = area;
   paintBar();
-  document.querySelectorAll('.tab[data-view]').forEach(t => t.classList.toggle('on', t.dataset.view === view && (!t.dataset.pt || t.dataset.pt === pkTab) && (!t.dataset.ct || t.dataset.ct === carTab)));
+  document.querySelectorAll('.tab[data-view]').forEach(t => t.classList.toggle('on', t.dataset.view === view && (!t.dataset.pt || t.dataset.pt === pkTab) && (!t.dataset.ct || t.dataset.ct === carTab) && (!t.dataset.ft || t.dataset.ft === famTab)));
   document.querySelectorAll('.tab[data-go-area]').forEach(t => t.classList.toggle('cur', t.dataset.goArea === area));
   document.querySelectorAll('.areas .area[data-go-area]').forEach(t => { t.classList.toggle('on', t.dataset.goArea === area); t.setAttribute('aria-current', t.dataset.goArea === area ? 'page' : 'false'); });
 }
@@ -1913,9 +1937,9 @@ function render() {
   const [title, sub] = VIEWS[view];
   $('viewTitle').textContent = view === 'lists' ? cur().name : title;
   $('viewSub').textContent = sub;
-  renderChip(); pkBadge(); carBadge();
-  document.querySelectorAll('[data-app="wealth"], [data-app="cars"]').forEach(a => { a.hidden = pkKid; });
-  ({ home: renderHome, lists: renderLists, plan: renderPlan, containers: renderContainers, recipes: renderRecipes, history: renderHistory, pocket: renderPocket, cars: renderCars, settings: renderSettings })[view]();
+  renderChip(); pkBadge(); carBadge(); famBadge();
+  document.querySelectorAll('[data-app="wealth"], [data-app="cars"], [data-app="family"]').forEach(a => { a.hidden = pkKid; });
+  ({ home: renderHome, lists: renderLists, plan: renderPlan, containers: renderContainers, recipes: renderRecipes, history: renderHistory, pocket: renderPocket, cars: renderCars, family: renderFamily, settings: renderSettings })[view]();
 }
 function renderChip() {
   const l = cur(), left = l.items.filter(i => !i.done).length;
@@ -1953,7 +1977,7 @@ function renderHome() {
       : `<button class="btn solid" data-home="pk:today">${ico('check')}Today’s chores</button>${pend && pkParent() ? `<button class="btn" data-home="pk:check">Check ${pend}</button>` : `<button class="btn" data-home="pk:report">Report</button>`}`));
 
   // Cars and Wealth (not on a child's phone)
-  if (!pkKid) cards.push(carHomeCard(card));
+  if (!pkKid) cards.push(carHomeCard(card), famHomeCard(card));
   if (!pkKid) {
     let W = null;
     try { W = JSON.parse(localStorage.getItem('wealth_summary')); } catch {}
@@ -1974,6 +1998,8 @@ $('homeGrid').addEventListener('click', e => {
   if (t.startsWith('pk:')) return goPocket(t.slice(3));
   if (t === 'car:new') return carEditSheet(null);
   if (t.startsWith('car:')) return goCars(t.slice(4));
+  if (t === 'fam:new') return famPersonSheet(null);
+  if (t.startsWith('fam:')) return goFamily(t.slice(4));
   if (t === 'plan') planWeek = mondayOf(todayIso());
   setView(t);
 });
@@ -4380,6 +4406,7 @@ function renderSettings() {
   const lv = PRICE_NOTES[S.settings.prices] ? S.settings.prices : 'std';
   document.querySelectorAll('#priceSeg button').forEach(b => b.classList.toggle('on', b.dataset.price === lv));
   $('priceNote').textContent = PRICE_NOTES[lv];
+  renderPushCard();
 }
 $('priceSeg').onclick = e => { const b = e.target.closest('[data-price]'); if (b) { S.settings.prices = b.dataset.price; save(); renderSettings(); } };
 function renderCupboard() {
@@ -4511,11 +4538,22 @@ if (Y) sync();
 setInterval(() => { if (Y && document.visibilityState === 'visible') sync(); }, 8000);
 document.addEventListener('visibilitychange', () => { if (Y && (document.visibilityState === 'visible' || !deq(sharedOf(S), Y.base))) sync(); });
 window.addEventListener('online', () => { if (Y) sync(); });
-// Links from the Wealth page: …/#home, …/#shop, …/#pocket, …/#cars
-{
-  const a = location.hash.slice(1);
-  if (['home', 'shop', 'pocket', 'cars', 'settings'].includes(a)) { history.replaceState(null, '', location.pathname + location.search); goArea(a); }
+// Links from the Wealth page and reminders: …/#home, …/#shop, …/#pocket, …/#cars, …/#family
+// Reminders open a section too: …/#pocket:check, …/#family:people, …/#cars:due
+function goHash(h) {
+  const [a, t] = String(h || '').replace(/^#/, '').split(':');
+  if (!['home', 'shop', 'pocket', 'cars', 'family', 'settings'].includes(a)) return false;
+  if (a === 'pocket' && t) goPocket(t);
+  else if (a === 'cars' && t && !pkKid) goCars(t);
+  else if (a === 'family' && t && !pkKid) goFamily(t);
+  else goArea(a);
+  return true;
 }
+if (goHash(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+window.addEventListener('hashchange', () => { if (goHash(location.hash)) history.replaceState(null, '', location.pathname + location.search); });
+// a tapped reminder, when the app is already open
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) goHash(e.data.go); });
+pushCheck();
 // Invite links look like …/#join=XXXX-XXXX-XXXX-XXXX
 {
   const m = location.hash.match(/join=([A-Za-z0-9-]+)/);
