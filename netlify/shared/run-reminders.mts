@@ -24,9 +24,11 @@ export async function runReminders(now: Date, production: boolean, subject: stri
     let due = remindersFor(data, cleanPrefs(rec.prefs), now).filter(r => !done[r.key]);
     if (!due.length) continue;
     // several at once (say three birthdays and an MOT) go as one, so the phone doesn't buzz five times
-    const send: Reminder[] = due.length > 3
-      ? [{ key: '', tag: 'many', url: due[0].url, title: `🔔 ${due.length} reminders`, body: due.map(r => r.title.replace(/^\S+\s/, '')).join(' · ') }]
-      : due;
+    // (the Sunday round-up always goes on its own)
+    const weekly = due.filter(r => r.tag === 'weekly'), rest = due.filter(r => r.tag !== 'weekly');
+    const send: Reminder[] = [...weekly, ...(rest.length > 3
+      ? [{ key: '', tag: 'many', url: rest[0].url, title: `🔔 ${rest.length} reminders`, body: rest.map(r => r.title.replace(/^\S+\s/, '')).join(' · ') }]
+      : rest)];
     let gone = false, ok = false;
     for (const r of send) {
       const res = await sendPush(rec.sub, { title: r.title, body: r.body, url: r.url, tag: r.tag }, vapid, subject);

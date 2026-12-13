@@ -521,6 +521,7 @@ details.trip[open] summary::after{transform:rotate(90deg)}
 .ptime{width:132px;flex:none;padding:8px 10px}
 .ptime:disabled{opacity:.45}
 .note.warn{color:var(--danger);font-weight:650}
+.badge.unpl{background:color-mix(in srgb,#e0457b 14%,var(--surface));color:color-mix(in srgb,#e0457b 80%,var(--text))}
 .chk.off .nm{color:var(--muted)}
 .selbar{display:flex;gap:14px;align-items:center;margin:0 0 4px}
 .selbar .muted{margin-left:auto;font-size:12px;font-weight:650}
@@ -1008,6 +1009,10 @@ body:not([data-area="shop"]) #leftChip{display:none}
             <div class="card" id="pushCard">
               <h3>Reminders</h3>
               <div id="pushBody"></div>
+            </div>
+            <div class="card" id="calCard" data-app="family">
+              <h3>Calendar</h3>
+              <div id="calBody"></div>
             </div>
             <div class="card">
               <h3>Appearance</h3>
@@ -3668,7 +3673,8 @@ function renderHistory() {
   const cat = Object.values(S.catalog), now = Date.now();
   const recent = S.trips.filter(t => now - t.at < 30 * DAY);
   const bought30 = recent.reduce((a, t) => a + t.items.length, 0);
-  const tripCost = t => t.items.reduce((b, i) => b + (i.price ?? i.est ?? 0), 0);
+  // a receipt (recorded through the MCP server) has the real total
+  const tripCost = t => t.total ?? t.items.reduce((b, i) => b + (i.price ?? i.est ?? 0), 0);
   const spent30 = recent.reduce((a, t) => a + tripCost(t), 0);
   const top = cat.filter(c => c.bought).sort((a, b) => b.bought - a.bought)[0];
   $('histTiles').innerHTML = [
@@ -3694,13 +3700,15 @@ function renderHistory() {
 
   $('tripCount').textContent = S.trips.length ? plural(S.trips.length, 'shop') : '';
   $('tripRows').innerHTML = S.trips.slice(0, 60).map(t => {
-    const total = tripCost(t), est = t.items.some(i => i.price == null && i.est != null), missed = t.missed || [];
-    return `<details class="trip" data-tid="${t.id}"><summary><div class="lbl">${esc(fmtDate(t.at))} · ${esc(t.list)}<small>${new Date(t.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div>
+    const total = tripCost(t), est = !t.receipt && t.items.some(i => i.price == null && i.est != null), missed = t.missed || [];
+    const extra = t.items.filter(i => i.unplanned), extraCost = extra.reduce((a, i) => a + (i.price || 0), 0);
+    return `<details class="trip" data-tid="${t.id}"><summary><div class="lbl">${t.receipt ? '🧾 ' : ''}${esc(fmtDate(t.at))} · ${esc(t.list)}<small>${new Date(t.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></div>
       <span class="badge plain">${plural(t.items.length, 'item')}</span>${total ? `<span class="val num">${est ? '≈' : ''}${gbp(total)}</span>` : ''}</summary>
-      <div class="tripitems">${t.items.map(i => `<span class="badge plain">${esc(i.name)}${i.qty ? ' · ' + esc(i.qty) : ''}</span>`).join('')}</div>
+      <div class="tripitems">${t.items.map(i => `<span class="badge ${i.unplanned ? 'unpl' : 'plain'}"${i.unplanned ? ' title="Not on the list"' : ''}>${esc(i.name)}${i.qty ? ' · ' + esc(i.qty) : ''}${t.receipt && i.price != null ? ' · ' + (i.price < 0 ? '−' + gbp(-i.price) : gbp(i.price)) : ''}</span>`).join('')}</div>
+      ${extra.length ? `<p class="note" style="margin:0 0 10px">Not on the list: ${plural(extra.length, 'thing')}, ${gbp(extraCost)} (in pink)</p>` : ''}
       ${missed.length ? `<p class="note" style="margin:0 0 10px">Didn’t get: ${esc(missed.map(i => i.name).join(', '))}</p>` : ''}
       <div class="actions"><button class="btn sm" data-t="again">${ico('repeat')}Add these again</button><button class="btn sm danger" data-t="del">${ico('trash')}Delete</button></div></details>`;
-  }).join('') || '<p class="muted" style="margin:8px 0">When you’ve finished shopping, tap <b>Finish shop</b> on your list and the shop is saved here.</p>';
+  }).join('') || '<p class="muted" style="margin:8px 0">When you’ve finished shopping, tap <b>Finish shop</b> on your list and the shop is saved here. Receipts you give the AI assistant (through the MCP connection) show here too, with real prices.</p>';
 }
 let histAll = false;
 $('histSearch').addEventListener('input', renderHistory);
@@ -4406,7 +4414,7 @@ function renderSettings() {
   const lv = PRICE_NOTES[S.settings.prices] ? S.settings.prices : 'std';
   document.querySelectorAll('#priceSeg button').forEach(b => b.classList.toggle('on', b.dataset.price === lv));
   $('priceNote').textContent = PRICE_NOTES[lv];
-  renderPushCard();
+  renderPushCard(); renderCalCard();
 }
 $('priceSeg').onclick = e => { const b = e.target.closest('[data-price]'); if (b) { S.settings.prices = b.dataset.price; save(); renderSettings(); } };
 function renderCupboard() {
