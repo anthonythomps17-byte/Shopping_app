@@ -27,8 +27,8 @@ export function householdIcs(data: Any, opts: { meals: boolean }, now = new Date
   const today = ukNow(now).date, stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Family app//Household//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'X-WR-CALNAME:Family', 'X-WR-TIMEZONE:Europe/London', 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
-  const ev = (uid: string, on: string, summary: string, extra: string[] = [], desc = '') => lines.push('BEGIN:VEVENT', `UID:${uid}@family-app`, `DTSTAMP:${stamp}`,
-    `DTSTART;VALUE=DATE:${d8(on)}`, `DTEND;VALUE=DATE:${d8(plusDays(on, 1))}`, `SUMMARY:${esc(summary)}`, ...(desc ? [`DESCRIPTION:${esc(desc)}`] : []), 'TRANSP:TRANSPARENT', ...extra, 'END:VEVENT');
+  const ev = (uid: string, on: string, summary: string, extra: string[] = [], desc = '', nights = 1) => lines.push('BEGIN:VEVENT', `UID:${uid}@family-app`, `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${d8(on)}`, `DTEND;VALUE=DATE:${d8(plusDays(on, nights))}`, `SUMMARY:${esc(summary)}`, ...(desc ? [`DESCRIPTION:${esc(desc)}`] : []), 'TRANSP:TRANSPARENT', ...extra, 'END:VEVENT');
   const f = data.family && typeof data.family === 'object' ? data.family : {};
   for (const p of Array.isArray(f.people) ? f.people : []) {
     if (!p || !p.name || !isMd(p.bday)) continue;
@@ -56,7 +56,8 @@ export function householdIcs(data: Any, opts: { meals: boolean }, now = new Date
     const from = plusDays(today, -14), to = plusDays(today, 60);
     for (const m of Array.isArray(data.meals) ? data.meals : []) {
       if (!m || !isIso(m.date) || m.date < from || m.date > to || !m.title) continue;
-      ev(`meal-${m.id}`, m.date, `🍽️ ${m.title}`);
+      const nights = Math.min(4, Math.max(1, Math.round(Number(m.days) || 1)));
+      ev(`meal-${m.id}`, m.date, `🍽️ ${m.title}`, [], nights > 1 ? `Lasts ${nights} nights` : '', nights);
     }
   }
   lines.push('END:VCALENDAR');

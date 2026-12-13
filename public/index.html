@@ -424,6 +424,12 @@ button.badge:hover{box-shadow:inset 0 0 0 1px currentColor}
 .meal .lbl{flex:1;min-width:0;font-weight:650;font-size:14px;line-height:1.3}
 .meal .lbl small{display:block;font-size:11.5px;color:var(--muted);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .meal.cooked .lbl{color:var(--muted)}
+.meal.left{border:1px dashed var(--border-strong);margin:2px 0}
+.meal.left .cico{background:var(--surface-3);font-size:17px}
+.meal.left .lbl{color:var(--text-2)}
+.plansel.lasts{margin-top:8px}
+.plansel.lasts .seg button{padding:7px 12px;font-size:13px}
+.mvlist .crow.cur{opacity:.55}
 .meal .done-ico{width:22px;height:22px;border-radius:50%;background:var(--success);color:#fff;display:grid;place-items:center;flex:none}
 .meal .done-ico svg{width:12px;height:12px}
 .day .addmeal{align-self:flex-start;margin:4px 0 0 6px}
@@ -1965,11 +1971,11 @@ function renderHome() {
   const cards = [];
 
   // Shopping
-  const l = cur(), left = l.items.filter(i => !i.done), cost = itemsCost(left), today = todayIso(), meals = mealsOn(today);
+  const l = cur(), left = l.items.filter(i => !i.done), cost = itemsCost(left), today = todayIso(), meals = todaysMeals(today);
   const others = S.lists.filter(x => x !== l && x.items.some(i => !i.done));
   cards.push(card('shop', ico('basket'), 'Shopping',
     `<div class="big">${left.length ? `${left.length}<small>to get on ${esc(l.name)}</small>` : l.items.length ? 'All in<small>the basket</small>' : 'Nothing<small>on the list</small>'}</div>
-     <div class="lines">${left.length && cost.priced ? `<span>${money(cost)} to spend</span>` : ''}<span>🍽️ Today: ${meals.length ? esc(mealNames(meals)) : 'nothing planned'}</span>${others.length ? `<span>${others.map(x => `${esc(x.name)}: ${x.items.filter(i => !i.done).length}`).join(' · ')}</span>` : ''}</div>`,
+     <div class="lines">${left.length && cost.priced ? `<span>${money(cost)} to spend</span>` : ''}<span>🍽️ Today: ${meals.length ? esc(meals.join(', ')) : 'nothing planned'}</span>${others.length ? `<span>${others.map(x => `${esc(x.name)}: ${x.items.filter(i => !i.done).length}`).join(' · ')}</span>` : ''}</div>`,
     `<button class="btn solid" data-home="lists">${ico('basket')}Open the list</button><button class="btn" data-home="plan">${ico('calendar')}Meals</button>`));
 
   // Pocket money
@@ -2026,6 +2032,11 @@ function renderLists() {
 }
 // What's planned for today and tomorrow, so you don't have to go looking
 const mealsOn = d => S.meals.filter(m => m.date === d);
+// Some meals last more than one night (m.days): the nights after show as leftovers
+const mealDays = m => Math.min(4, Math.max(1, Math.round(Number(m.days) || 1)));
+const leftoversOn = d => S.meals.filter(m => mealDays(m) > 1 && m.date < d && addDays(m.date, mealDays(m) - 1) >= d);
+const coveredOn = d => S.meals.some(m => m.date === d) || leftoversOn(d).length > 0;
+const todaysMeals = d => [...mealsOn(d).map(mealTitle), ...leftoversOn(d).map(m => `${mealTitle(m)} (leftovers)`)];
 const mealNames = ms => ms.map(mealTitle).join(', ');
 function renderTodayBar() {
   const today = todayIso(), now = mealsOn(today), next = mealsOn(addDays(today, 1));
@@ -2513,9 +2524,9 @@ const mealRecipe = m => m.rid && S.recipes.find(r => r.id === m.rid);
 const mealTitle = m => (mealRecipe(m) || m).title;
 function mealMeta(m) {
   const r = mealRecipe(m);
-  if (!m.rid) return 'No recipe';
+  if (!m.rid) return mealDays(m) > 1 ? `${mealDays(m)} nights` : 'No recipe';
   if (!r) return 'Recipe deleted';
-  return [r.serves ? `Serves ${fmtNum(m.serves)}` : m.serves !== 1 ? `×${fmtNum(m.serves)}` : '', r.time].filter(Boolean).join(' · ') || plural(r.ingredients.length, 'ingredient');
+  return [r.serves ? `Serves ${fmtNum(m.serves)}` : m.serves !== 1 ? `×${fmtNum(m.serves)}` : '', mealDays(m) > 1 ? `${mealDays(m)} nights` : '', r.time].filter(Boolean).join(' · ') || plural(r.ingredients.length, 'ingredient');
 }
 // Staples, optional bits and "to taste" don't need buying
 const skipIng = i => isStaple(i.name) || i.optional || /to taste/i.test(i.note || '');
@@ -2608,7 +2619,7 @@ function ideaWhy(x) {
 function nextFreeDay() {
   const today = todayIso();
   let d = planWeek < today ? today : planWeek;
-  for (let k = 0; k < 14 && S.meals.some(m => m.date === d); k++) d = addDays(d, 1);
+  for (let k = 0; k < 14 && coveredOn(d); k++) d = addDays(d, 1);
   return d;
 }
 function renderIdeas() {
@@ -2637,9 +2648,15 @@ function mealRow(m) {
   return `<div class="meal${m.cooked ? ' cooked' : ''}" data-mid="${m.id}">
     <button class="mopen"><div class="cico" style="--c:${hueFor(t)}">${esc((t.trim()[0] || '?').toUpperCase())}</div>
       <span class="lbl">${esc(t)}<small>${esc(mealMeta(m))}</small></span>${m.cooked ? `<span class="done-ico" title="Cooked">${ico('check')}</span>` : ''}</button>
+    <button class="tact" data-mmove title="Move to another night" aria-label="Move ${esc(t)}">${ico('calendar')}</button>
     <button class="tact" data-mswap title="Change meal" aria-label="Change ${esc(t)}">${ico('repeat')}</button>
     <button class="tact del" data-mdel title="Remove from plan" aria-label="Remove ${esc(t)}">${ico('x')}</button>
   </div>`;
+}
+function leftRow(m, d) {
+  const t = mealTitle(m), n = Math.round((fromIso(d) - fromIso(m.date)) / DAY) + 1;
+  return `<div class="meal left" data-mid="${m.id}"><button class="mopen"><div class="cico" style="--c:${hueFor(t)}">🍲</div>
+    <span class="lbl">${esc(t)}<small>Leftovers · night ${n} of ${mealDays(m)}, from ${esc(dayLabel(m.date, { weekday: 'long' }))}</small></span></button></div>`;
 }
 function renderPlan() {
   const today = todayIso(), thisWeek = mondayOf(today), end = addDays(planWeek, 6);
@@ -2657,23 +2674,23 @@ function renderPlan() {
   const pastLbl = past.length && dayLabel(past[0], { weekday: 'long' }) + (past.length > 1 ? ' – ' + dayLabel(past[past.length - 1], { weekday: 'long' }) : '');
   const pastBar = past.length ? `<button class="card pastbar" data-act="toggle-past" aria-expanded="${showPast}">${showPast ? 'Hide earlier days' : `Earlier this week<small>${esc(pastLbl)} · ${pastMeals ? plural(pastMeals, 'meal') : 'nothing planned'}</small>`}${ico('chevr')}</button>` : '';
   $('planDays').innerHTML = pastBar + days.filter(d => showPast || !past.includes(d)).map(d => {
-    const meals = inWeek.filter(m => m.date === d);
+    const meals = inWeek.filter(m => m.date === d), lefts = leftoversOn(d);
     return `<div class="card day${d === today ? ' today' : d < today ? ' past' : ''}" data-date="${d}">
       <div class="day-h"><b>${esc(dayLabel(d, { weekday: 'long' }))}</b><small>${esc(dayLabel(d, { day: 'numeric', month: 'short' }))}</small>${d === today ? '<span class="badge info">Today</span>' : ''}</div>
-      ${meals.map(mealRow).join('')}
+      ${meals.map(mealRow).join('')}${lefts.map(m => leftRow(m, d)).join('')}
       <button class="linkbtn addmeal" data-act="add-meal">+ Add a meal</button>
     </div>`;
   }).join('');
 }
 let showPast = false;
 function renderToday(show) {
-  const today = todayIso(), now = mealsOn(today), next = mealsOn(addDays(today, 1));
+  const today = todayIso(), now = mealsOn(today), next = mealsOn(addDays(today, 1)), nowLeft = leftoversOn(today), nextLeft = leftoversOn(addDays(today, 1));
   if (!show) { $('planToday').innerHTML = ''; return; }
   $('planToday').innerHTML = `<div class="hero thero" data-date="${today}"><div class="thero-in">
     <div class="eyebrow">Today · ${esc(dayLabel(today, { weekday: 'long', day: 'numeric', month: 'short' }))}</div>
-    ${now.length ? now.map(m => `<button class="tmeal${m.cooked ? ' cooked' : ''}" data-mid="${m.id}"><span class="lbl"><b>${esc(mealTitle(m))}</b>${m.rid || m.cooked ? `<small>${m.cooked ? 'Cooked' : esc(mealMeta(m))}</small>` : ''}</span>${m.cooked ? `<span class="done-ico">${ico('check')}</span>` : ico('chevr')}</button>`).join('')
+    ${now.length || nowLeft.length ? nowLeft.map(m => `<button class="tmeal" data-mid="${m.id}"><span class="lbl"><b>${esc(mealTitle(m))}</b><small>Leftovers from ${esc(dayLabel(m.date, { weekday: 'long' }))}</small></span>${ico('chevr')}</button>`).join('') + now.map(m => `<button class="tmeal${m.cooked ? ' cooked' : ''}" data-mid="${m.id}"><span class="lbl"><b>${esc(mealTitle(m))}</b>${m.rid || m.cooked ? `<small>${m.cooked ? 'Cooked' : esc(mealMeta(m))}</small>` : ''}</span>${m.cooked ? `<span class="done-ico">${ico('check')}</span>` : ico('chevr')}</button>`).join('')
       : `<div class="tnone">Nothing planned yet</div><button class="btn white sm" data-act="add-meal">${ico('plus')}Plan today’s meal</button>`}
-    <div class="tnext"><span>Tomorrow:</span>${next.length ? next.map(m => `<button data-mid="${m.id}">${esc(mealTitle(m))}</button>`).join('') : '<span>nothing planned</span>'}</div>
+    <div class="tnext"><span>Tomorrow:</span>${next.length || nextLeft.length ? [...nextLeft.map(m => `<button data-mid="${m.id}">${esc(mealTitle(m))} (leftovers)</button>`), ...next.map(m => `<button data-mid="${m.id}">${esc(mealTitle(m))}</button>`)].join('') : '<span>nothing planned</span>'}</div>
   </div></div>`;
 }
 $('v-plan').addEventListener('click', e => {
@@ -2691,6 +2708,7 @@ $('v-plan').addEventListener('click', e => {
   if (idea) { const r = S.recipes.find(x => x.id === idea.dataset.idea); return r && openRecipe(r, { shopOnly: true, date: nextFreeDay() }); }
   const row = e.target.closest('[data-mid]'), m = row && S.meals.find(x => x.id === row.dataset.mid);
   if (!m) return;
+  if (e.target.closest('[data-mmove]')) return moveMeal(m);
   if (e.target.closest('[data-mswap]')) return chooseMeal(m.date, m);
   if (e.target.closest('[data-mdel]')) return removeMeal(m);
   openMeal(m);
@@ -2809,7 +2827,8 @@ function openMeal(m) {
     title: mealTitle(m), wide: true,
     body: `<div class="rmeta" style="margin:0 0 10px"><span class="badge info">${esc(dayLabel(m.date, { weekday: 'long', day: 'numeric', month: 'short' }))}</span>${r ? `<span>${esc(mealMeta(m))}</span>${favTogHtml(r)}` : ''}${m.cooked ? '<span class="badge done">Cooked</span>' : ''}</div>
       <label class="plansel">${ico('calendar')}<span class="flabel">Day</span>${planSelect('mDay', m.date, false)}</label>
-      <div class="actions" style="margin:10px 0 4px"><button class="btn sm" id="mSwap">${ico('repeat')}Change meal</button>${r ? `<button class="btn sm" id="mShop">${ico('basket')}Shop for it again</button>` : ''}<button class="btn sm danger" id="mDel">${ico('trash')}Remove from plan</button></div>
+      <div class="plansel lasts"><span class="flabel">Lasts</span><div class="seg" id="mLasts">${[1, 2, 3].map(n => `<button data-n="${n}" class="${mealDays(m) === n ? 'on' : ''}">${n === 1 ? 'One night' : `${n} nights`}</button>`).join('')}</div></div>
+      <div class="actions" style="margin:10px 0 4px"><button class="btn sm" id="mMove">${ico('calendar')}Move or swap</button><button class="btn sm" id="mSwap">${ico('repeat')}Change meal</button>${r ? `<button class="btn sm" id="mShop">${ico('basket')}Shop for it again</button>` : ''}<button class="btn sm danger" id="mDel">${ico('trash')}Remove from plan</button></div>
       ${r && r.intro ? `<div class="md">${mdBlock(r.intro)}</div>` : ''}
       ${r && r.ingredients.length ? `<div class="sec"><span class="eyebrow">Ingredients${r.serves ? ` for ${fmtNum(m.serves)}` : ''}</span></div><div class="ings">${ings()}</div>` : ''}
       ${cost ? `<p class="costline">About ${gbp(cost.shop)} to buy${perServing(r, m.serves, cost)}</p>` : ''}
@@ -2818,10 +2837,59 @@ function openMeal(m) {
     mount: () => {
       $('mDay').onchange = () => { m.date = $('mDay').value; planWeek = mondayOf(m.date); save(); render(); openMeal(m); toast(`Moved to ${dayLabel(m.date, { weekday: 'long' })}`); };
       $('mCook').onclick = () => { m.cooked = !m.cooked; save(); closeSheet(); render(); };
+      $('mMove').onclick = () => moveMeal(m);
+      $('mLasts').onclick = e => {
+        const b = e.target.closest('[data-n]'); if (!b) return;
+        const n = +b.dataset.n;
+        if (n > 1) m.days = n; else delete m.days;
+        // the recipe remembers, so it lasts that long next time too
+        if (r) { if (n > 1) r.lasts = n; else delete r.lasts; }
+        save(); render(); openMeal(m);
+        toast(n > 1 ? `${mealTitle(m)} lasts ${n} nights: the ${n === 2 ? 'next night shows' : `next ${n - 1} nights show`} as leftovers` : `${mealTitle(m)} is one night`);
+      };
       if (r) favTog($('rFav'), r);
       $('mSwap').onclick = () => chooseMeal(m.date, m);
       $('mDel').onclick = () => removeMeal(m);
       if ($('mShop')) $('mShop').onclick = () => openRecipe(r, { shopOnly: true, meal: m });
+    },
+  });
+}
+
+// Move a meal to another night. If that night already has something, swap them (or have both).
+function moveMeal(m) {
+  const title = mealTitle(m), from = m.date, today = todayIso();
+  const start = mondayOf(from < today ? from : today);
+  const days = Array.from({ length: 21 }, (_, k) => addDays(start, k)).filter(d => d >= today || d === from);
+  const what = d => { const ms = mealsOn(d).filter(x => x.id !== m.id), ls = leftoversOn(d).filter(x => x.id !== m.id);
+    return [...ms.map(mealTitle), ...ls.map(x => `${mealTitle(x)} (leftovers)`)].join(', '); };
+  openSheet({
+    title: `Move ${title}`,
+    body: `<p class="note" style="margin:0 0 8px">Pick a night. If it already has a meal, you can swap them round.</p>
+      <div class="mvlist">${days.map(d => `<button class="crow${d === from ? ' cur' : ''}" data-d="${d}"${d === from ? ' disabled' : ''}><span class="t"><b>${esc(dayLabel(d, { weekday: 'long', day: 'numeric', month: 'short' }))}${d === today ? ' · today' : ''}</b><small>${d === from ? `Where it is now${what(d) ? ' · with ' + esc(what(d)) : ''}` : esc(what(d) || 'Nothing planned')}</small></span>${d === from ? '' : ico('chevr')}</button>`).join('')}</div>
+      <div class="actions" style="margin-top:12px"><button class="btn" id="mvPush">${ico('repeat')}Push this and the rest back a night</button></div>
+      <p class="note">For when plans change: ${esc(title)} and every meal after it move one night later.</p>`,
+    mount: b => {
+      b.querySelector('.mvlist').onclick = e => {
+        const btn = e.target.closest('[data-d]'); if (!btn) return;
+        const to = btn.dataset.d, there = mealsOn(to).filter(x => x.id !== m.id), dn = d => dayLabel(d, { weekday: 'long' });
+        const move = () => withUndo(`${title} moved to ${dn(to)}`, () => { m.date = to; });
+        if (!there.length) { closeSheet(); planWeek = mondayOf(to); return move(); }
+        const names = there.map(mealTitle).join(' and ');
+        openSheet({
+          title: `${dn(to)} has ${names}`,
+          body: `<p style="margin:4px 0 8px">Swap them round, so ${esc(names)} ${there.length === 1 ? 'goes' : 'go'} to ${esc(dn(from))}? Or have both on ${esc(dn(to))}.</p>`,
+          foot: `<div class="actions"><button class="btn" id="mvBoth">Have both</button><button class="btn solid" id="mvSwap">${ico('repeat')}Swap them</button></div>`,
+          mount: () => {
+            $('mvSwap').onclick = () => { closeSheet(); planWeek = mondayOf(to); withUndo(`Swapped: ${title} on ${dn(to)}, ${names} on ${dn(from)}`, () => { m.date = to; there.forEach(x => { x.date = from; }); }); };
+            $('mvBoth').onclick = () => { closeSheet(); planWeek = mondayOf(to); move(); };
+          },
+        });
+      };
+      $('mvPush').onclick = () => {
+        const later = S.meals.filter(x => x.date >= from && !x.cooked);
+        closeSheet();
+        withUndo(`${plural(later.length, 'meal')} moved back a night`, () => later.forEach(x => { x.date = addDays(x.date, 1); }));
+      };
     },
   });
 }
@@ -2936,7 +3004,7 @@ function sharedPlan(sp) {
         for (const m of sp.meals) {
           const r = sp.recs[m.r], mine = r && keepRecipe(r), title = mine ? mine.title : m.t;
           if (S.meals.some(x => x.date === m.d && norm(mealTitle(x)) === norm(title))) continue;
-          S.meals.push({ id: uid(), date: m.d, rid: mine ? mine.id : '', title, serves: mine ? m.s || mine.serves || 1 : 1, cooked: false });
+          S.meals.push({ id: uid(), date: m.d, rid: mine ? mine.id : '', title, serves: mine ? m.s || mine.serves || 1 : 1, cooked: false, ...(mine && mine.lasts > 1 ? { days: mine.lasts } : {}) });
           n++;
         }
         const after = JSON.stringify(S);
@@ -3617,7 +3685,7 @@ function openRecipe(r, o = {}) {
         }
         let msg = picked.length ? addedMsg(res, S.lists.length > 1 ? l.name : '') : '';
         if (date) {
-          S.meals.push({ id: uid(), date, rid: r.id, title: r.title, serves, cooked: false, shop, used });
+          S.meals.push({ id: uid(), date, rid: r.id, title: r.title, serves, cooked: false, shop, used, ...(r.lasts > 1 ? { days: r.lasts } : {}) });
           planWeek = mondayOf(date);
           msg = [replace ? `Swapped for ${r.title}` : `Planned for ${dayLabel(date, { weekday: 'long' })}`, msg].filter(Boolean).join(' · ');
         } else if (meal) {
