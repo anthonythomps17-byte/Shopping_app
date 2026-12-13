@@ -9,6 +9,8 @@
 //  - on the child's phone, at its chores time: what's still to tick today
 //  - on a parent's phone, at its checking time: ticks waiting for an OK; and, if
 //    they want it, at the chores time: what the child still has left today
+//  - on Sunday at the round-up time: the week ahead (dates coming up, meals planned)
+//    and how the child's week went; on the child's phone, just their week
 // A reminder is only sent within three hours of its time, so turning reminders on
 // late in the evening doesn't bring the morning's ones in a rush. Each one is sent
 // once: its key goes in the phone's `sent` list.
@@ -16,19 +18,23 @@
 export type Prefs = {
   kid: boolean; morning: string; dates: boolean; renew: boolean; cars: boolean;
   chores: boolean; choresAt: string; check: boolean; checkAt: string; kidLeft: boolean;
+  weekly: boolean; weeklyAt: string;
 };
 export const DEFAULT_PREFS: Prefs = {
   kid: false, morning: '08:00', dates: true, renew: true, cars: true,
   chores: true, choresAt: '17:00', check: true, checkAt: '19:00', kidLeft: false,
+  weekly: true, weeklyAt: '18:00',
 };
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function cleanPrefs(p: unknown): Prefs {
   const o = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
   const out = { ...DEFAULT_PREFS };
-  for (const k of ['kid', 'dates', 'renew', 'cars', 'chores', 'check', 'kidLeft'] as const) if (typeof o[k] === 'boolean') out[k] = o[k] as boolean;
-  for (const k of ['morning', 'choresAt', 'checkAt'] as const) if (typeof o[k] === 'string' && TIME.test(o[k] as string)) out[k] = o[k] as string;
+  for (const k of ['kid', 'dates', 'renew', 'cars', 'chores', 'check', 'kidLeft', 'weekly'] as const) if (typeof o[k] === 'boolean') out[k] = o[k] as boolean;
+  for (const k of ['morning', 'choresAt', 'checkAt', 'weeklyAt'] as const) if (typeof o[k] === 'string' && TIME.test(o[k] as string)) out[k] = o[k] as string;
   return out;
 }
+
+import { mondayOf as pkMonday, pkStats, pkWeek } from './pocket.mts';
 
 export type Reminder = { key: string; title: string; body: string; url: string; tag: string };
 type Any = Record<string, any>;
@@ -143,6 +149,48 @@ function pendingChecks(data: Any) {
 }
 const choreList = (cs: Any[]) => cs.map(c => `${c.emoji ? c.emoji + ' ' : ''}${c.name}`).join(', ');
 
+// ---- the Sunday round-up ----
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const dayName = (iso: string) => DAY_NAMES[new Date(dayNum(iso) * 864e5).getUTCDay()];
+const plusDays = (iso: string, n: number) => new Date((dayNum(iso) + n) * 864e5).toISOString().slice(0, 10);
+function weekOf(data: Any, today: string) {
+  const P = data.pocket;
+  if (!P || !Array.isArray(P.chores) || !P.chores.length) return null;
+  const Q = { ...P, weeks: P.weeks || {} }, m = pkMonday(today), st = pkStats(Q, pkWeek(Q, m), m, today);
+  if (!st.total) return null;
+  const done = st.days.reduce((n: number, x: Any) => n + x.done, 0);
+  return { name: String(P.name || '').trim(), done, total: st.total, earned: st.earned };
+}
+function roundUp(data: Any, today: string, p: Prefs): Reminder | null {
+  const wk = weekOf(data, today);
+  if (p.kid) {
+    if (!wk) return null;
+    return { key: `weekly:${today}`, tag: 'weekly', url: './#pocket:report', title: wk.done === wk.total ? '🌟 Every job done this week!' : `⭐ Your week: ${wk.done} of ${wk.total} jobs done`,
+      body: `£${wk.earned.toFixed(2)} earned${wk.done === wk.total ? '. Brilliant!' : '. New week tomorrow!'}` };
+  }
+  const bits: string[] = [];
+  // what's coming up Monday to Sunday
+  const ahead: { on: string; text: string }[] = [];
+  const end = plusDays(today, 7), fam = data.family && typeof data.family === 'object' ? data.family : {};
+  for (const x of Array.isArray(fam.people) ? fam.people : []) if (isMd(x?.bday) && x.name) { const on = nextMd(x.bday, plusDays(today, 1)); if (on <= end) ahead.push({ on, text: `${x.name}’s birthday` }); }
+  for (const x of Array.isArray(fam.dates) ? fam.dates : []) if (isMd(x?.md) && x.name) { const on = nextMd(x.md, plusDays(today, 1)); if (on <= end) ahead.push({ on, text: x.name }); }
+  for (const x of Array.isArray(fam.renew) ? fam.renew : []) if (isIso(x?.date) && x.name && x.date > today && x.date <= end) ahead.push({ on: x.date, text: `${x.name} due` });
+  for (const c of Array.isArray(data.cars) ? data.cars : []) for (const [k, label] of CAR_DUES) {
+    const d = c?.dues?.[k];
+    if (d && !d.none && isIso(d.date) && d.date > today && d.date <= end) ahead.push({ on: d.date, text: `${label} (${c.name || regNice(c.reg) || 'car'})` });
+  }
+  ahead.sort((a, b) => a.on.localeCompare(b.on));
+  if (ahead.length) bits.push(ahead.slice(0, 4).map(x => `${x.text} ${dayName(x.on)}`).join(', ') + (ahead.length > 4 ? ` and ${ahead.length - 4} more` : ''));
+  else bits.push('Nothing due this week');
+  const meals = Array.isArray(data.meals) ? data.meals : [];
+  if (meals.length) {
+    const days = new Set(meals.filter((m: Any) => isIso(m?.date) && m.date > today && m.date <= end).map((m: Any) => m.date));
+    bits.push(days.size ? `meals planned for ${days.size} of 7 days` : 'no meals planned yet');
+  }
+  if (wk) bits.push(`${wk.name || 'Pocket money'}: ${wk.done} of ${wk.total} jobs, £${wk.earned.toFixed(2)} earned`);
+  return { key: `weekly:${today}`, tag: 'weekly', url: './#family:soon', title: '🗓️ Your week ahead', body: bits.join(' · ') };
+}
+
 export function remindersFor(data: Any, prefs: Prefs, now: Date): Reminder[] {
   const { date: today, mins } = ukNow(now);
   const out: Reminder[] = [];
@@ -163,6 +211,11 @@ export function remindersFor(data: Any, prefs: Prefs, now: Date): Reminder[] {
     const n = pendingChecks(data);
     const name = String(data.pocket?.name || '').trim() || 'Your child';
     if (n) out.push({ key: `check:${today}`, tag: 'check', url: './#pocket:check', title: `⏳ ${name} ticked ${plural(n, 'job')}`, body: `Check ${n === 1 ? 'it' : 'them'} so the money goes in the pot.` });
+  }
+  // Sunday
+  if (prefs.weekly && new Date(dayNum(today) * 864e5).getUTCDay() === 0 && inWindow(mins, prefs.weeklyAt)) {
+    const r = roundUp(data, today, prefs);
+    if (r) out.push(r);
   }
   return out;
 }

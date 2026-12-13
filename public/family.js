@@ -110,7 +110,7 @@ function famSoonTab() {
       ${next.map(famRow).join('') || '<p class="note" style="margin:0 0 6px">Nothing in the next two months. 🌤️</p>'}
       ${later.length ? `<details class="chist"><summary>Later (${later.length})</summary>${later.map(famRow).join('')}</details>` : ''}
       <div class="actions" style="margin-top:12px"><button class="btn" data-f="new-person">${ico('plus')}Person</button><button class="btn" data-f="new-date">${ico('plus')}Other date</button><button class="btn" data-f="new-renew">${ico('plus')}Renewal</button></div>
-      ${all.length ? `<div class="actions" style="margin-top:6px"><button class="btn" data-f="ics">${ico('calendar')}Add to calendar</button></div><p class="note">Puts birthdays and dates in your phone’s calendar every year, and renewals on their due date, with reminders. For reminders from the app itself, see <b>Settings → Reminders</b>.</p>` : ''}
+      ${all.length ? `<div class="actions" style="margin-top:6px"><button class="btn" data-f="ics">${ico('calendar')}Add to calendar</button></div><p class="note">Puts birthdays and dates in your phone’s calendar every year, and renewals on their due date, with reminders. To keep your calendar up to date by itself, see <b>Settings → Calendar</b>; for reminders from the app, <b>Settings → Reminders</b>.</p>` : ''}
     </div>`;
 }
 function famPersonCard(p) {

@@ -12,7 +12,7 @@
    This file only defines things; index.html's script calls them once it has loaded. */
 
 const PUSH_KEY = 'shop_push';
-const PUSH_DEFAULTS = { morning: '08:00', dates: true, renew: true, cars: true, chores: true, choresAt: '17:00', check: true, checkAt: '19:00', kidLeft: false };
+const PUSH_DEFAULTS = { morning: '08:00', dates: true, renew: true, cars: true, chores: true, choresAt: '17:00', check: true, checkAt: '19:00', kidLeft: false, weekly: true, weeklyAt: '18:00' };
 let pushState = null;
 try { pushState = JSON.parse(localStorage.getItem(PUSH_KEY)); } catch {}
 if (!pushState || typeof pushState !== 'object') pushState = { on: false, endpoint: '', prefs: {}, at: 0 };
@@ -110,16 +110,59 @@ function renderPushCard() {
     return;
   }
   el.innerHTML = `${pkKid
-      ? `<p class="note" style="margin:0 0 6px">This is ${esc(who)}’s phone, so it only gets chores.</p>${pushRow('chores', 'Jobs still to tick today', 'Only if there are some left', 'choresAt')}`
+      ? `<p class="note" style="margin:0 0 6px">This is ${esc(who)}’s phone, so it only gets chores.</p>${pushRow('chores', 'Jobs still to tick today', 'Only if there are some left', 'choresAt')}${pushRow('weekly', 'How the week went', 'On Sundays', 'weeklyAt')}`
       : `<div class="prow"><span class="nm"><b>Morning reminders at</b></span><input type="time" class="input ptime" data-pt="morning" value="${pushState.prefs.morning}" aria-label="Morning reminders time"></div>
          ${pushRow('dates', 'Birthdays and other dates', 'A week before, the day before and on the day')}
          ${pushRow('renew', 'Renewals', 'A month, a week and a day before, and on the day')}
          ${pushRow('cars', 'Car dates', 'MOT, tax, insurance: 2 weeks and a day before, and on the day')}
          ${pushRow('check', `Ticks to check for ${esc(who)}`, 'Only if there are some waiting', 'checkAt')}
+         ${pushRow('weekly', 'Sunday round-up', `The week ahead: dates, meals planned and ${esc(who)}’s week`, 'weeklyAt')}
          ${pushRow('kidLeft', `${esc(capFirst(who))}’s jobs not done yet`, 'Only if there are some left', 'choresAt')}`}
     <div class="actions" style="margin-top:12px"><button class="btn" id="pushTest">Send a test</button><button class="btn" id="pushOff">Turn off</button></div>`;
   el.querySelectorAll('[data-pp]').forEach(i => { i.onchange = () => { pushState.prefs[i.dataset.pp] = i.checked; pushPrefsChanged(); }; });
   el.querySelectorAll('[data-pt]').forEach(i => { i.onchange = () => { if (/^\d\d:\d\d$/.test(i.value)) { pushState.prefs[i.dataset.pt] = i.value; pushPrefsChanged(); } }; });
   $('pushTest').onclick = pushTest;
   $('pushOff').onclick = () => pushOff(false);
+}
+
+/* ================= Live calendar =================
+   A private link your phone's calendar (or Google Calendar) subscribes to, so birthdays,
+   renewals, car dates and planned meals stay up to date there by themselves. Made by
+   /api/calendar (netlify/functions/calendar.mts); the link is kept in S.calendar, so
+   both grown-ups' phones show the same one. */
+const calUrl = (scheme = location.protocol) => S.calendar && S.calendar.token ? `${scheme}//${location.host}/api/calendar?k=${S.calendar.token}` : '';
+async function calApi(method, body) {
+  const res = await fetch('/api/calendar', { method, headers: { 'content-type': 'application/json', ...(Y ? { 'x-household': Y.code } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || 'The calendar server didn’t answer');
+  return out;
+}
+async function calMake(opts) {
+  try {
+    const r = await calApi('POST', opts);
+    S.calendar = { token: r.token, meals: r.meals };
+    save(); renderCalCard();
+    return true;
+  } catch (e) { toast(e.message, { err: true }); return false; }
+}
+function renderCalCard() {
+  const el = $('calBody');
+  if (!el) return;
+  if (!Y) { el.innerHTML = '<p class="note" style="margin:0">Puts birthdays, renewals, car dates and planned meals in your phone’s calendar, and keeps them up to date. It needs <b>Share between phones</b> turned on first.</p>'; return; }
+  if (!S.calendar || !S.calendar.token) {
+    el.innerHTML = `<p class="note" style="margin:0 0 12px">Puts birthdays, renewals, car dates and planned meals in your phone’s calendar (or Google Calendar), and keeps them up to date as you change them here.</p>
+      <label class="chk"><input type="checkbox" id="calMeals"><span class="nm">Include planned meals</span></label>
+      <div class="actions" style="margin-top:12px"><button class="btn solid" id="calMake">${ico('calendar')}Set up the calendar</button></div>`;
+    $('calMake').onclick = () => calMake({ meals: $('calMeals').checked });
+    return;
+  }
+  el.innerHTML = `<p class="note" style="margin:0 0 12px">Shared by everyone in the household. Your calendar checks it for changes every few hours.</p>
+    <div class="actions"><a class="btn solid" id="calSub" href="${esc(calUrl('webcal:'))}" style="text-decoration:none">${ico('calendar')}Add to this phone’s calendar</a><button class="btn" id="calCopy">${ico('copy')}Copy link</button></div>
+    <p class="note">For <b>Google Calendar</b>: copy the link, then on a computer go to calendar.google.com → <b>Other calendars</b> → <b>+</b> → <b>From URL</b> and paste it.</p>
+    <label class="chk"><input type="checkbox" id="calMeals"${S.calendar.meals ? ' checked' : ''}><span class="nm">Include planned meals</span></label>
+    <p class="note">Anyone with the link can see these dates (but can’t change anything or see your lists). If it’s been shared by mistake, <a href="#" id="calNew">make a new link</a> and the old one stops working. <a href="#" id="calStop">Stop the calendar</a>.</p>`;
+  $('calCopy').onclick = () => copyText(calUrl('https:'), 'Calendar link copied');
+  $('calMeals').onchange = () => calMake({ meals: $('calMeals').checked });
+  $('calNew').onclick = e => { e.preventDefault(); confirmSheet({ title: 'Make a new calendar link?', text: 'The old link stops working, so phones that added it will need to add the new one.', ok: 'Make a new link', onOk: async () => { if (await calMake({ meals: S.calendar.meals, fresh: true })) toast('New link made: add it to your calendars again'); } }); };
+  $('calStop').onclick = e => { e.preventDefault(); confirmSheet({ title: 'Stop the calendar?', text: 'The link stops working and the dates disappear from calendars that added it.', ok: 'Stop', danger: true, onOk: async () => { try { await calApi('DELETE'); S.calendar = null; save(); renderCalCard(); toast('Calendar stopped'); } catch (er) { toast(er.message, { err: true }); } } }); };
 }

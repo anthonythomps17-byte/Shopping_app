@@ -7,6 +7,7 @@
 // cars.js, family.js), so a change made here shows up on the phones as if it had been
 // made on one. Ticks made here count as a parent's, so they don't need an OK.
 import { ukNow, nextMd } from './reminders.mts';
+import { PK_ALL, pkWeek, pkStats } from './pocket.mts';
 
 type Any = Record<string, any>;
 export class MoreToolError extends Error {}
@@ -94,10 +95,28 @@ function findCar(data: Any, a: Any) {
 }
 const fixCar = (c: Any) => { for (const k of ['jobs', 'log', 'miles', 'mots']) if (!Array.isArray(c[k])) c[k] = []; if (!c.dues || typeof c.dues !== 'object') c.dues = {}; for (const k of Object.keys(CAR_DUES)) c.dues[k] = { date: '', note: '', none: false, ...(c.dues[k] || {}) }; return c; };
 const latestMiles = (c: Any) => c.miles.slice().sort((x: Any, y: Any) => x.date < y.date ? -1 : x.date > y.date ? 1 : x.miles - y.miles).pop() || null;
+// As carCosts in public/cars.js: fuel worked out from the miles driven in the last year, plus costs in the work history
+const FUELS: Record<string, [number, string]> = { petrol: [1.35, 'litre'], diesel: [1.42, 'litre'], hybrid: [1.35, 'litre'], electric: [0.25, 'kWh'] };
+function carCosts(c: Any, t: string) {
+  const from = addDays(t, -365), rs = c.miles.slice().sort((x: Any, y: Any) => x.date.localeCompare(y.date) || x.miles - y.miles);
+  let start: Any = null; const end = rs[rs.length - 1] || null;
+  if (rs.length >= 2) {
+    const before = rs.filter((r: Any) => r.date <= from).pop(), after = rs.find((r: Any) => r.date > from);
+    if (before && after) { const span = dayNum(after.date) - dayNum(before.date), part = span ? (dayNum(from) - dayNum(before.date)) / span : 0; start = { date: from, miles: Math.round(before.miles + (after.miles - before.miles) * part) }; }
+    else start = before || rs[0];
+    if (start.date === end.date || end.miles <= start.miles) start = null;
+  }
+  const miles = start ? end.miles - start.miles : 0, since = start ? start.date : from, f = FUELS[c.fuel], price = c.fuelPrice || (f ? f[0] : 0);
+  const fuel = miles && c.mpg && f ? (f[1] === 'kWh' ? miles / c.mpg * price : miles / c.mpg * 4.54609 * price) : 0;
+  const logs = c.log.filter((e: Any) => e.date >= since && e.cost);
+  const jobs = logs.filter((e: Any) => e.kind !== 'renew').reduce((x: number, e: Any) => x + e.cost, 0), renew = logs.filter((e: Any) => e.kind === 'renew').reduce((x: number, e: Any) => x + e.cost, 0);
+  return { since, miles, fuelEstimate: r2(fuel), fuelPrice: price, mpg: c.mpg || null, jobsAndRepairs: r2(jobs), renewals: r2(renew), total: r2(fuel + jobs + renew),
+    perMile: miles && fuel ? r2((fuel + jobs + renew) / miles) : null, ...(c.fuel === 'electric' ? { fuelIs: 'charging, from miles per kWh and £ per kWh' } : {}), ...(miles && !fuel ? { note: c.fuel === 'electric' ? 'Set the car’s miles per kWh to estimate charging.' : 'Set the car’s fuel and MPG to estimate fuel.' } : {}) };
+}
 const pubCar = (c: Any, t: string) => {
   fixCar(c);
   const last = c.mots.slice().sort((x: Any, y: Any) => (y.date || '').localeCompare(x.date || ''))[0];
-  return { id: c.id, name: c.name || '', reg: c.reg || '',
+  return { id: c.id, name: c.name || '', reg: c.reg || '', fuel: c.fuel || '', mpg: c.mpg || null, runningCosts: carCosts(c, t),
     dates: Object.fromEntries(Object.entries(CAR_DUES).map(([k, label]) => [k, { label, date: c.dues[k].date || null, daysUntil: c.dues[k].date ? daysTo(t, c.dues[k].date) : null, note: c.dues[k].note || '', notCovered: !!c.dues[k].none }])),
     jobs: c.jobs.map((j: Any) => ({ id: j.id, title: j.title, where: j.spot || '', note: j.note || '', fromMot: j.kind || null })),
     mileage: latestMiles(c) ? { miles: latestMiles(c).miles, date: latestMiles(c).date } : null,
@@ -108,7 +127,6 @@ const SPOT_WORDS: [RegExp, string][] = [[/tyre|wheel/i, 'wheels'], [/brake/i, 'w
 const SPOTS = new Set(['front', 'bonnet', 'screen', 'dash', 'seat-d', 'seat-p', 'rear-d', 'rear-p', 'boot', 'rear', 'wh-fd', 'wh-fp', 'wh-rd', 'wh-rp', 'wheels', 'body', 'all']);
 
 /* ---------- Pocket money (as public/index.html works it out) ---------- */
-const PK_ALL = [0, 1, 2, 3, 4, 5, 6];
 function pocket(data: Any) {
   const P = data.pocket;
   if (!P || typeof P !== 'object' || !Array.isArray(P.chores)) fail('Pocket money isn’t set up yet. Set it up in the app first.');
@@ -117,39 +135,29 @@ function pocket(data: Any) {
   P.iou = Array.isArray(P.iou) ? P.iou : [];
   return P as Any;
 }
-const pkWeek = (P: Any, m: string, create = false) => {
-  if (!P.weeks[m] && create) P.weeks[m] = { pay: P.weekly ?? 10, mode: P.mode || 'tough', chores: JSON.parse(JSON.stringify(P.chores)), ticks: {}, ok: {}, no: {} };
-  const w = P.weeks[m] || { pay: P.weekly ?? 10, mode: P.mode || 'tough', chores: P.chores, ticks: {}, ok: {}, no: {} };
-  w.ticks = w.ticks || {}; w.ok = w.ok || {}; w.no = w.no || {};
-  return w;
-};
-const pkOk = (P: Any, w: Any, k: string) => !!w.ticks[k] && (P.approve === false || !!w.ok[k]);
-function pkStats(P: Any, w: Any, m: string, t: string) {
-  const days = PK_ALL.map(d => {
-    const date = addDays(m, d), cs = w.chores.filter((c: Any) => (c.days || PK_ALL).includes(d));
-    const marks = cs.map((c: Any) => { const k = `${d}:${c.id}`; return pkOk(P, w, k) ? 'ok' : w.ticks[k] ? 'wait' : w.no[k] ? 'back' : date < t ? 'miss' : 'todo'; });
-    const n = (x: string) => marks.filter((y: string) => y === x).length;
-    return { date, cs, marks, total: cs.length, okd: n('ok'), done: n('ok') + n('wait') };
-  });
-  const total = days.reduce((a, x) => a + x.total, 0), okd = days.reduce((a, x) => a + x.okd, 0);
-  const sched = days.filter(x => x.total).length, dayVal = sched ? w.pay / sched : 0, box = total ? w.pay / total : 0;
-  let earned = 0, penalty = 0;
-  const missIdx = (c: Any, d: number) => { const i = days[d].cs.indexOf(c); return i >= 0 && /miss|back/.test(days[d].marks[i]); };
-  if (total && w.mode === 'share') earned = r2(w.pay * okd / total);
-  else if (total && w.mode === 'tough') {
-    for (const c of w.chores) { let n = 0; for (const d of PK_ALL) if (missIdx(c, d)) { n++; penalty += box * n; } }
-    earned = Math.max(0, r2(okd * box - r2(penalty)));
-  } else if (total && w.mode === 'days') {
-    for (const c of w.chores) { let n = 0; for (const d of PK_ALL) if (missIdx(c, d) && ++n > 1) penalty += r2(dayVal * 0.5 * (n - 1)); }
-    const fullOk = days.filter(x => x.total && x.okd === x.total).length;
-    earned = Math.max(0, r2(fullOk * dayVal - r2(penalty)));
-  } else if (total) earned = okd === total ? w.pay : 0;
-  return { days, total, okd, earned };
-}
 function findChore(P: Any, w: Any, a: Any) {
   const ref = need(a, 'chore');
   return w.chores.find((c: Any) => c.id === ref || norm(c.name) === norm(ref)) || fail(`No chore “${ref}”. The chores are: ${w.chores.map((c: Any) => c.name).join(', ')}.`);
 }
+
+/* ---------- Receipts ---------- */
+// A receipt is kept as a shop in the household's history (`trips`, as the app's
+// Finish shop saves one), with real prices and which things weren't on the list.
+const mkey = (s: unknown) => norm(s).replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
+const words = (s: unknown) => norm(s).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(Boolean).map(mkey);
+// "milk" on the list matches "Semi-skimmed milk" on the receipt: every word of the list's name is in it
+function sameThing(listName: string, bought: string) {
+  if (mkey(listName) === mkey(bought)) return true;
+  const want = words(listName), have = new Set(words(bought));
+  return want.length > 0 && want.every(w => have.has(w));
+}
+const AISLES = ['fruitveg', 'bakery', 'meat', 'dairy', 'chilled', 'cupboard', 'frozen', 'drinks', 'snacks', 'household', 'personal', 'pets', 'other'];
+const TAG_HINT = 'treat, junk, sugary, alcohol, takeaway, ready-meal, healthy, fresh, essential, household, toiletries, kids';
+const ukDay = (ms: number) => ukNow(new Date(ms)).date;
+const tripsOf = (d: Any): Any[] => Array.isArray(d.trips) ? d.trips : (d.trips = []);
+const pubTrip = (t: Any) => ({ id: t.id, date: ukDay(t.at), shop: t.shop || t.list, fromReceipt: !!t.receipt, total: t.total ?? r2(t.items.reduce((a: number, i: Any) => a + (i.price ?? i.est ?? 0), 0)),
+  unplannedTotal: r2(t.items.filter((i: Any) => i.unplanned).reduce((a: number, i: Any) => a + (i.price || 0), 0)),
+  items: t.items.map((i: Any) => ({ name: i.name, qty: i.qty || '', price: i.price ?? null, aisle: i.cat || 'other', tags: i.tags || [], onList: !i.unplanned, ...(i.for ? { forListItem: i.for } : {}) })) });
 
 /* ---------- Wealth (read only, from its own record under a code made from the household one) ---------- */
 const WEALTH_GROUPS: Record<string, string> = { cash: 'Cash & savings', investment: 'Investments', pension: 'Pension', property: 'Property', other: 'Other assets', mortgage: 'Mortgage', card: 'Credit card', loan: 'Loan / other debt' };
@@ -172,6 +180,7 @@ export const MORE_TOOLS = [
   tool('add_car_job', 'Add a job that needs doing to a car.', { car: S.str('Car name, number plate or id. Optional if there’s one car.'), title: S.str('What needs doing.'), where: { type: 'string', enum: [...SPOTS], description: 'Part of the car. Optional; guessed from the title.' }, note: S.str('Optional.') }, ['title']),
   tool('complete_car_job', 'Mark a car job done; it goes into the car’s work history.', { car: S.str('Car name, plate or id.'), job_id: S.str('Id of the job.'), date: S.str('YYYY-MM-DD, default today.'), cost: S.num('Cost in pounds. Optional.'), miles: S.num('Mileage. Optional.') }, ['job_id']),
   tool('set_car_date', 'Set when a car’s MOT, service, road tax, insurance or breakdown cover is due.', { car: S.str('Car name, plate or id.'), which: { type: 'string', enum: Object.keys(CAR_DUES) }, date: S.str('YYYY-MM-DD.'), note: S.str('Optional, e.g. insurer.') }, ['which', 'date']),
+  tool('set_car_fuel', 'Set a car’s fuel, its MPG (miles per kWh for an electric car such as the family’s Nissan Leaf) and the price per litre (per kWh for electric), for estimating what it costs to run.', { car: S.str('Car name, plate or id.'), fuel: { type: 'string', enum: Object.keys(FUELS) }, mpg: S.num('Miles per gallon, or miles per kWh if electric.'), price: S.num('£ per litre, or per kWh if electric. Optional.') }),
   tool('log_car_mileage', 'Log a car’s mileage.', { car: S.str('Car name, plate or id.'), miles: S.num('Miles on the clock.'), date: S.str('YYYY-MM-DD, default today.') }, ['miles']),
   // Pocket money
   tool('get_pocket_money', 'Pocket money: the chores, this week day by day (done, waiting for OK, missed, to do), what’s been earned, the pot, IOUs and payouts.'),
@@ -183,6 +192,18 @@ export const MORE_TOOLS = [
   tool('get_meal_plan', 'Meals planned between two dates (default this week and next).', { from: S.str('YYYY-MM-DD. Optional.'), to: S.str('YYYY-MM-DD. Optional.') }),
   tool('plan_meal', 'Plan a meal for a day, from a saved recipe (recipe_id or recipe title) or just a name. Doesn’t add anything to the shopping list.', { date: S.str('YYYY-MM-DD.'), recipe_id: S.str('Id of a saved recipe.'), title: S.str('Recipe title, or the meal’s name.'), serves: S.num('How many. Optional.') }, ['date']),
   tool('remove_meal', 'Take a meal off the plan.', { meal_id: S.str('Id of the meal.') }, ['meal_id']),
+  // Receipts
+  tool('record_receipt', `Record a shopping receipt (read it from the photo first). Each item's price is kept so the app's cost estimates get more accurate, each is checked against the shopping list, and the receipt is saved to the shopping history. Things that were on the list are taken off it (as bought); the answer says what was bought that wasn't on the list, and what's still on the list. If a shop was already finished in the app that day, the receipt fills it in with the real prices instead of making a second one. Give plain item names ("Semi-skimmed milk 4 pints", not "TSCO SS MLK 2.272L"), and tag items so questions like "what treats did we buy this month" can be answered later.`, {
+    shop: S.str('Shop name, e.g. Tesco.'), date: S.str('Date on the receipt, YYYY-MM-DD. Default today.'), total: S.num('The receipt total in pounds, after any savings. Optional.'),
+    items: { type: 'array', description: 'One per line on the receipt. Savings/discounts as their own line with a negative price.', items: { type: 'object', properties: {
+      name: S.str('Plain item name.'), price: S.num('What that line cost in pounds (negative for a saving).'), qty: S.str('How many or how much, e.g. 2 or 500g. Optional.'),
+      aisle: { type: 'string', enum: AISLES, description: 'Which aisle it belongs in.' },
+      tags: { type: 'array', items: { type: 'string' }, description: `A few lowercase words, e.g. ${TAG_HINT}.` } }, required: ['name', 'price'], additionalProperties: false } },
+    take_off_list: S.bool('Take things that were bought off the shopping list. Default true.') }, ['items']),
+  tool('get_purchases', 'What was bought between two dates, from receipts and finished shops: each item with its price, shop, tags and whether it was on the list, with totals by tag, aisle and shop. Default: this month so far. Filter by tag (e.g. treat), only things that weren’t on the list, a shop, or words in the name.', {
+    from: S.str('YYYY-MM-DD. Default the 1st of this month.'), to: S.str('YYYY-MM-DD. Default today.'), tag: S.str('Only items with this tag. Optional.'), not_on_list: S.bool('Only things that weren’t on the list. Optional.'),
+    shop: S.str('Only this shop. Optional.'), search: S.str('Only items whose name has these words. Optional.') }),
+  tool('remove_receipt', 'Remove a recorded receipt or finished shop from the history, by its id from get_purchases.', { id: S.str('Its id.') }, ['id']),
   // Wealth
   tool('get_wealth', 'A read-only summary of Wealth: net worth from the latest snapshot and how it has changed, each account’s value, goals, and this month’s spending against the budget.'),
 ];
@@ -334,6 +355,13 @@ export async function callMoreTool(name: string, a: Any, io: Io): Promise<unknow
       if (!CAR_DUES[which]) fail('which must be mot, service, tax, ins or cover.');
       return write(d => { const c = fixCar(findCar(d, a)); c.dues[which] = { ...c.dues[which], date, none: false, ...(a.note !== undefined ? { note: str(a, 'note') } : {}) }; return { car: pubCar(c, t) }; });
     }
+    case 'set_car_fuel': {
+      const fuel = str(a, 'fuel'), price = money(a, 'price'), mpg = a.mpg === undefined ? undefined : Number(a.mpg);
+      if (fuel && !FUELS[fuel]) fail('fuel must be petrol, diesel, hybrid or electric.');
+      if (mpg !== undefined && !(mpg > 0 && mpg < 1000)) fail('mpg must be a number like 45.');
+      if (price !== undefined && price > 20) fail('price is £ per litre (or kWh), like 1.39.');
+      return write(d => { const c = fixCar(findCar(d, a)); if (fuel) c.fuel = fuel; if (mpg !== undefined) c.mpg = mpg; if (price !== undefined) c.fuelPrice = price; return { car: pubCar(c, t) }; });
+    }
     case 'log_car_mileage': {
       const date = dateArg(a, 'date', t), miles = Number(a.miles);
       if (!Number.isInteger(miles) || miles <= 0 || miles >= 2e6) fail('miles must be a whole number.');
@@ -418,6 +446,82 @@ export async function callMoreTool(name: string, a: Any, io: Io): Promise<unknow
       if (i < 0) fail('No meal with that id.');
       const [m] = d.meals.splice(i, 1);
       return { removed: { date: m.date, title: m.title } };
+    });
+
+    case 'record_receipt': {
+      const date = dateArg(a, 'date', t), total = a.total === undefined ? undefined : Number(a.total);
+      if (total !== undefined && !(Number.isFinite(total) && total >= 0 && total < 1e5)) fail('total must be an amount in pounds.');
+      if (!Array.isArray(a.items) || !a.items.length) fail('items is required: one per line on the receipt.');
+      if (a.items.length > 300) fail('That’s too many lines for one receipt.');
+      const items = a.items.map((x: Any, n: number) => {
+        if (!x || typeof x !== 'object') fail(`Item ${n + 1} isn’t an item.`);
+        const name = capFirst(String(x.name ?? '').slice(0, 120)), price = Number(x.price);
+        if (!name) fail(`Item ${n + 1} has no name.`);
+        if (!Number.isFinite(price) || price < -1000 || price > 10000) fail(`${name}: price must be an amount in pounds.`);
+        const tags = Array.isArray(x.tags) ? [...new Set(x.tags.map((g: unknown) => norm(g).replace(/[^a-z0-9 -]/g, '').slice(0, 24)).filter(Boolean))].slice(0, 6) : [];
+        return { name, price: r2(price), qty: typeof x.qty === 'string' ? x.qty.trim().slice(0, 30) : x.qty != null ? String(x.qty).slice(0, 30) : '', cat: AISLES.includes(x.aisle) ? x.aisle : 'other', tags };
+      });
+      const shop = capFirst(str(a, 'shop')) || 'Shop', takeOff = a.take_off_list !== false;
+      return write(d => {
+        const lists = Array.isArray(d.lists) ? d.lists : [], trips = tripsOf(d), now = Date.now();
+        // a shop already finished in the app that day: this receipt is that shop
+        const same = trips.filter(x => !x.receipt && ukDay(x.at) === date);
+        const planned: { name: string; list: Any | null; item: Any | null }[] = [
+          ...lists.flatMap((l: Any) => (l.items || []).map((i: Any) => ({ name: i.name, list: l, item: i }))),
+          ...same.flatMap(x => (x.items || []).map((i: Any) => ({ name: i.name, list: null, item: null }))),
+        ];
+        const used = new Set<number>(), takenOff: string[] = [], counted = new Set<Any>();
+        for (const it of items) {
+          if (it.price < 0) continue; // savings lines aren't things
+          const k = planned.findIndex((p, i) => !used.has(i) && sameThing(p.name, it.name));
+          if (k < 0) { (it as Any).unplanned = true; continue; }
+          used.add(k);
+          const p = planned[k];
+          if (!p.list) counted.add(it); // Finish shop in the app already counted it as bought
+          if (mkey(p.name) !== mkey(it.name)) (it as Any).for = p.name;
+          if (p.item && p.list && takeOff) { p.list.items = p.list.items.filter((i: Any) => i !== p.item); takenOff.push(p.name); }
+        }
+        // prices the app remembers (per item: a line of 2 at £3 is £1.50 each), under the receipt's name and the list's
+        if (!d.catalog || typeof d.catalog !== 'object') d.catalog = {};
+        for (const it of items as Any[]) {
+          if (!(it.price > 0)) continue;
+          const n = /^\d+$/.test(it.qty) && +it.qty > 1 ? +it.qty : 1, each = r2(it.price / n);
+          for (const nm of [it.name, it.for].filter(Boolean)) {
+            const key = mkey(nm), c = d.catalog[key] || (d.catalog[key] = { key, name: nm, count: 1, bought: 0, cat: it.cat });
+            c.price = each; c.lastBought = now; c.bought = (c.bought || 0) + (nm === it.name && !counted.has(it) ? 1 : 0);
+          }
+        }
+        const at = date === t ? now : Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10), 12);
+        const rec: Any = { at, list: shop, shop, receipt: true, items, ...(total !== undefined ? { total: r2(total) } : {}) };
+        const best = same.sort((x, y) => (y.items || []).filter((i: Any) => items.some(it => sameThing(i.name, it.name))).length - (x.items || []).filter((i: Any) => items.some(it => sameThing(i.name, it.name))).length)[0];
+        let trip: Any;
+        if (best) { trip = Object.assign(best, rec, { at: best.at, id: best.id }); }
+        else { trip = { id: uid(), ...rec }; trips.unshift(trip); d.trips = trips.slice(0, 300); }
+        const stillOnList = lists.flatMap((l: Any) => (l.items || []).filter((i: Any) => !i.done).map((i: Any) => i.name));
+        const unplanned = items.filter((i: Any) => i.unplanned);
+        return { receipt: pubTrip(trip), filledInShopFinishedInApp: !!best,
+          notOnList: unplanned.map((i: Any) => ({ name: i.name, price: i.price, tags: i.tags })), notOnListTotal: r2(unplanned.reduce((s2: number, i: Any) => s2 + i.price, 0)),
+          takenOffList: takenOff, stillOnList, pricesUpdated: items.filter((i: Any) => i.price > 0).length };
+      });
+    }
+    case 'get_purchases': {
+      const from = dateArg(a, 'from', t.slice(0, 8) + '01'), to = dateArg(a, 'to', t), tag = norm(str(a, 'tag')), shop = norm(str(a, 'shop')), q = words(str(a, 'search'));
+      const { rev, data } = await io.load();
+      const trips = tripsOf(data).filter(x => { const d0 = ukDay(x.at); return d0 >= from && d0 <= to; }).map(pubTrip).filter(x => !shop || norm(x.shop).includes(shop));
+      const items = trips.flatMap(x => x.items.map((i: Any) => ({ ...i, date: x.date, shop: x.shop, receiptId: x.id })))
+        .filter(i => (!tag || i.tags.includes(tag)) && (!a.not_on_list || !i.onList) && (!q.length || q.every(w => words(i.name).includes(w))));
+      const sum = (xs: Any[]) => r2(xs.reduce((s2, i) => s2 + (i.price || 0), 0));
+      const by = (f: (i: Any) => string[]) => { const o: Record<string, number> = {}; for (const i of items) for (const k of f(i)) o[k] = r2((o[k] || 0) + (i.price || 0)); return o; };
+      return { rev, from, to, receipts: trips.map(x => ({ id: x.id, date: x.date, shop: x.shop, total: x.total, fromReceipt: x.fromReceipt, unplannedTotal: x.unplannedTotal })),
+        items, count: items.length, total: sum(items), notOnListTotal: sum(items.filter(i => !i.onList)),
+        byTag: by(i => i.tags.length ? i.tags : ['untagged']), byAisle: by(i => [i.aisle]), byShop: by(i => [i.shop]),
+        note: 'Finished shops without a receipt only have estimated prices and no tags; judge those from their names.' };
+    }
+    case 'remove_receipt': return write(d => {
+      const id = need(a, 'id'), trips = tripsOf(d), i = trips.findIndex(x => x.id === id);
+      if (i < 0) fail('No receipt or shop with that id.');
+      const [gone] = trips.splice(i, 1);
+      return { removed: { date: ukDay(gone.at), shop: gone.shop || gone.list } };
     });
 
     case 'get_wealth': {

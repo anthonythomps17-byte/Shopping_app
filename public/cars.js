@@ -26,6 +26,13 @@ const CAR_SPOTS = {
   wheels: 'All four wheels', body: 'Bodywork', all: 'Whole car',
 };
 const CAR_TABS = ['garage', 'jobs', 'due', 'mot'];
+// [fuel, name, typical UK price (£ per litre, or per kWh charging at home), what it's measured in]
+// The prices are only a starting point: change them for each car in Edit.
+const CAR_FUELS = [['petrol', 'Petrol', 1.35, 'litre'], ['diesel', 'Diesel', 1.42, 'litre'], ['hybrid', 'Hybrid (petrol)', 1.35, 'litre'], ['electric', 'Electric', 0.25, 'kWh']];
+const CAR_FUEL = Object.fromEntries(CAR_FUELS.map(([k, n, p, u]) => [k, { name: n, price: p, unit: u }]));
+// Electric cars by name, so a Nissan Leaf is electric without being told
+const CAR_EV = /\b(leaf|tesla|model [3sxy]|zoe|id\.?[3457]|e-?(208|2008|corsa|mokka|up|golf|niro|tron|c4)|ioniq|kona electric|niro ev|mg ?4|mg ?zs ev|polestar|enyaq|i3|i4|ix|eq[abcse]|mach-?e|ev[369]|bz4x|ariya|e-?pace|taycan|born|atto|dolphin|seal\b|ev\b)/i;
+const carFuelGuess = s => /electric/i.test(s) || CAR_EV.test(s) ? 'electric' : /hybrid/i.test(s) ? 'hybrid' : /diesel|heavy oil/i.test(s) ? 'diesel' : /petrol/i.test(s) ? 'petrol' : '';
 const CAR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a1 1 0 0 1-1-1v-3.2l1.9-5.1A2 2 0 0 1 6.8 6.4h10.4a2 2 0 0 1 1.9 1.3l1.9 5.1V16a1 1 0 0 1-1 1h-1"/><path d="M3.4 12.5h17.2M9.5 17h5"/><circle cx="7.3" cy="17.2" r="2"/><circle cx="16.7" cy="17.2" r="2"/></svg>';
 
 let carTab = 'garage', carSel = '', carWired = false;
@@ -35,13 +42,15 @@ try { const t = localStorage.getItem('shop_cartab'); if (CAR_TABS.includes(t)) c
 const carObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 function carBlank() {
   return { id: uid(), name: '', reg: '', colour: CAR_COLOURS[0][0], added: Date.now(),
-    dues: Object.fromEntries(CAR_DUES.map(([k]) => [k, { date: '', note: '', none: false }])), jobs: [], log: [], miles: [], mots: [], skip: [] };
+    dues: Object.fromEntries(CAR_DUES.map(([k]) => [k, { date: '', note: '', none: false }])), jobs: [], log: [], miles: [], mots: [], skip: [], fuel: '', mpg: 0, fuelPrice: 0 };
 }
 function carFix(c) {
   const o = Object.assign(carBlank(), carObj(c) ? c : {});
   if (typeof o.id !== 'string') o.id = uid();
   o.dues = carObj(o.dues) ? o.dues : {};
   for (const [k] of CAR_DUES) o.dues[k] = Object.assign({ date: '', note: '', none: false }, carObj(o.dues[k]) ? o.dues[k] : {});
+  if (!CAR_FUEL[o.fuel]) o.fuel = '';
+  for (const k of ['mpg', 'fuelPrice']) { const n = Number(o[k]); o[k] = Number.isFinite(n) && n > 0 && n < 1000 ? n : 0; }
   for (const k of ['jobs', 'log', 'miles', 'mots', 'skip']) o[k] = Array.isArray(o[k]) ? o[k].filter(x => carObj(x) && typeof x.id === 'string') : [];
   return o;
 }
@@ -73,6 +82,32 @@ function carAllDues() {
 }
 // due within 30 days, or late
 const carSoon = () => carAllDues().filter(x => x.info.days <= 30);
+// What a car has cost over the last year (or since its first mileage reading, if
+// that's sooner): fuel worked out from the miles driven, its MPG and the fuel price,
+// plus jobs and renewals with a cost in its work history.
+function carCosts(c, days = 365) {
+  const today = todayIso(), from = addDays(today, -days);
+  const rs = c.miles.slice().sort((a, b) => a.date.localeCompare(b.date) || a.miles - b.miles);
+  let start = null, end = rs[rs.length - 1] || null;
+  if (rs.length >= 2) {
+    const before = rs.filter(r => r.date <= from).pop(), after = rs.find(r => r.date > from);
+    if (before && after) {
+      // the reading on the day a year ago, worked out from the readings either side
+      const span = fromIso(after.date) - fromIso(before.date), part = span ? (fromIso(from) - fromIso(before.date)) / span : 0;
+      start = { date: from, miles: Math.round(before.miles + (after.miles - before.miles) * part) };
+    } else start = before || rs[0];
+    if (start.date === end.date || end.miles <= start.miles) start = null;
+  }
+  const miles = start ? end.miles - start.miles : 0, since = start ? start.date : from;
+  const f = CAR_FUEL[c.fuel], price = c.fuelPrice || (f ? f.price : 0);
+  const fuel = miles && c.mpg && f ? (f.unit === 'kWh' ? miles / c.mpg * price : miles / c.mpg * 4.54609 * price) : 0;
+  const inRange = c.log.filter(e => carOk(e.date) && e.date >= since && e.cost);
+  const jobs = inRange.filter(e => e.kind !== 'renew').reduce((a, e) => a + e.cost, 0), renew = inRange.filter(e => e.kind === 'renew').reduce((a, e) => a + e.cost, 0);
+  const total = fuel + jobs + renew, dayCount = Math.max(1, Math.round((fromIso(today) - fromIso(since)) / DAY));
+  return { since, days: dayCount, miles, fuel, jobs, renew, total, price, needMpg: !!miles && !(c.mpg && f), perMile: miles && (fuel || !c.mpg) ? total / miles : 0,
+    perYear: dayCount >= 60 ? total * 365 / dayCount : 0, milesYear: miles && dayCount >= 60 ? miles * 365 / dayCount : 0 };
+}
+const carPence = n => n < 1 ? `${Math.round(n * 100)}p` : gbp(n);
 const carLatestMiles = c => c.miles.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.miles - b.miles).pop();
 // The most recent test; on a fail-then-retest day the pass wins.
 const carLastMot = c => c.mots.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.result === 'PASS' ? -1 : 1) - (b.result === 'PASS' ? -1 : 1))[0];
@@ -154,6 +189,7 @@ function carCard(c) {
     <div class="crows">
       ${CAR_DUES.map(([k]) => carDueRow(c, k)).join('')}
       <button class="crow" data-c="miles"><span class="t"><b>Mileage</b><small>${m ? `${carNum(m.miles)} miles · ${carDate(m.date)}${m.src === 'mot' ? ' (MOT)' : ''}` : 'Not logged yet'}</small></span><span class="cdue info">Update</span></button>
+      ${(() => { const k = carCosts(c); return `<button class="crow" data-c="costs"><span class="t"><b>Running costs</b><small>${k.total ? `≈ ${gbp(k.total)} ${k.days >= 330 ? 'in the last year' : `since ${carDate(k.since)}`}${k.perMile && !k.needMpg ? ` · ${carPence(k.perMile)} a mile` : ''}${k.needMpg ? (c.fuel === 'electric' ? ' · add its miles per kWh for charging' : ' · add its MPG for fuel') : ''}` : k.needMpg ? (c.fuel === 'electric' ? 'Add its miles per kWh to estimate charging' : 'Add its MPG to estimate fuel') : `Log the mileage to estimate ${c.fuel === 'electric' ? 'charging' : 'fuel'}`}</small></span>${ico('chevr')}</button>`; })()}
       <button class="crow" data-c="go-mot"><span class="t"><b>MOT history</b><small>${last ? `${last.result === 'PASS' ? 'Passed' : 'Failed'} ${carOk(last.date) ? carDate(last.date) : ''}${adv ? ` · ${plural(adv, 'advisory', 'advisories')}` : ''}` : 'Paste it from gov.uk or look it up'}</small></span>${ico('chevr')}</button>
     </div>
     ${carHistory(c)}
@@ -251,6 +287,7 @@ function carClick(e) {
   if (a === 'job') { const j = c.jobs.find(x => x.id === b.dataset.j); return j && carJobSheet(c, j); }
   if (a === 'due') return carDueSheet(c, b.dataset.k);
   if (a === 'miles') return carMilesSheet(c);
+  if (a === 'costs') return carCostSheet(c);
   if (a === 'go-mot') { carSel = c.id; return goCars('mot'); }
   if (a === 'lookup') return carLookup(c);
   if (a === 'paste') return carPasteSheet(c);
@@ -265,6 +302,27 @@ function carClick(e) {
 }
 
 /* ----- sheets ----- */
+function carCostSheet(c) {
+  const k = carCosts(c), f = CAR_FUEL[c.fuel];
+  const row = (label, sub, v) => `<div class="hrow"><span class="t"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="mono">${v}</span></div>`;
+  openSheet({
+    title: `Running costs · ${carName(c)}`,
+    body: `<p class="note" style="margin:0 0 8px">${k.days >= 330 ? 'The last 12 months.' : `Since ${carDate(k.since)}, ${plural(k.days, 'day')}.`} ${c.fuel === 'electric' ? 'Charging' : 'Fuel'} is an estimate from the mileage you’ve logged (and the MOT readings), the car’s ${c.fuel === 'electric' ? 'miles per kWh' : 'MPG'} and the price you’ve set.</p>
+      ${row('Miles driven', k.milesYear && k.days < 330 ? `about ${carNum(k.milesYear)} a year` : '', k.miles ? carNum(k.miles) : '—')}
+      ${row(c.fuel === 'electric' ? 'Charging' : 'Fuel', f && c.mpg ? `${c.mpg} ${c.fuel === 'electric' ? 'miles per kWh' : 'mpg'} · ${carPence(k.price)} per ${f.unit}` : `<a href="#" data-c="edit">${c.fuel === 'electric' ? 'Add its miles per kWh' : 'Add its fuel and MPG'}</a>`, k.fuel ? '≈ ' + gbp(k.fuel) : '—')}
+      ${row('Jobs and repairs', 'from the work history', k.jobs ? gbp(k.jobs) : '—')}
+      ${row('MOT, tax, insurance and so on', 'renewals with a cost', k.renew ? gbp(k.renew) : '—')}
+      ${row('<span style="font-size:15px">Total</span>', k.perMile && !k.needMpg ? `${carPence(k.perMile)} a mile` : '', k.total ? '≈ ' + gbp(k.total) : '—')}
+      ${k.perYear && k.days < 330 ? `<p class="note">At this rate, about <b>${gbp(k.perYear)} a year</b>.</p>` : ''}
+      <p class="note">Log the mileage now and then (or after filling up) and this gets more accurate. Costs only count if you put them in when you tick a job done or renew something.</p>`,
+    foot: `<span></span><div class="actions"><button class="btn" id="kEdit">${c.fuel === 'electric' ? 'Charging and miles per kWh' : 'Fuel and MPG'}</button><button class="btn solid" data-close>Done</button></div>`,
+    mount: body => {
+      $('kEdit').onclick = () => carEditSheet(c);
+      body.querySelectorAll('[data-c="edit"]').forEach(a => { a.onclick = e => { e.preventDefault(); carEditSheet(c); }; });
+    },
+  });
+}
+
 function carEditSheet(c) {
   const isNew = !c, x = c || carBlank();
   const dueField = k => `<div class="field"><label for="cd-${k}">${CAR_DUE_NAME[k]} due</label><input class="input" type="date" id="cd-${k}" value="${esc(x.dues[k].date)}"></div>`;
@@ -274,20 +332,33 @@ function carEditSheet(c) {
       <div class="field"><label for="cName">Name</label><input class="input" id="cName" value="${esc(x.name)}" placeholder="e.g. Audi A3" autofocus></div>
       <div class="field"><label for="cReg">Number plate</label><input class="input plate-in" id="cReg" value="${esc(carRegNice(x.reg))}" placeholder="AB12 CDE" autocapitalize="characters" autocomplete="off"></div>
       <div class="field full"><label>Colour (for the picture)</label><div class="cswatch">${CAR_COLOURS.map(([v, n]) => `<button type="button" data-col="${v}" class="${v === x.colour ? 'on' : ''}" style="--sw:${v}" title="${n}" aria-label="${n}"></button>`).join('')}</div></div>
+      <div class="field"><label for="cFuel">Fuel</label><select class="input" id="cFuel"><option value="">Not sure</option>${CAR_FUELS.map(([k, n]) => `<option value="${k}"${k === x.fuel ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="field"><label for="cMpg" id="cMpgL">${x.fuel === 'electric' ? 'Miles per kWh' : 'Miles per gallon (MPG)'}</label><input class="input" id="cMpg" inputmode="decimal" value="${x.mpg || ''}" placeholder="${x.fuel === 'electric' ? 'e.g. 3.5' : 'e.g. 45'}"></div>
+      <div class="field"><label for="cPrice" id="cPriceL">${x.fuel === 'electric' ? 'Price per kWh' : 'Fuel price per litre'}</label><div class="money"><input class="input" id="cPrice" inputmode="decimal" value="${x.fuelPrice || ''}" placeholder="${(CAR_FUEL[x.fuel] || CAR_FUEL.petrol).price.toFixed(2)}"></div></div>
       ${CAR_DUES.map(([k]) => dueField(k)).join('')}
       <div class="field full"><label class="chk" style="margin:0"><input type="checkbox" id="cNoCover"${x.dues.cover.none ? ' checked' : ''}><span class="nm">No breakdown cover</span></label></div>
     </div>
-    <p class="note">Leave any date empty if you don’t know it yet. With the number plate, <b>MOT history</b> can fill in the MOT date and mileage for you.</p>`,
+    <p class="note">Leave anything empty if you don’t know it yet. With the number plate, <b>MOT history</b> can fill in the MOT date, fuel and mileage for you. MPG and the fuel price are for estimating what it costs to run: your car’s dashboard usually shows its average MPG (or, for an electric car, miles per kWh: a Nissan Leaf typically does 3.5 to 4.5). For charging, use what you pay per kWh at home (an EV tariff is often 7p to 10p overnight, a standard one about 25p); public rapid chargers are more like 70p to 80p.</p>`,
     foot: `${isNew ? '<span></span>' : `<button class="btn danger" id="cDel">${ico('trash')}Remove car</button>`}<div class="actions"><button class="btn" data-close>Cancel</button><button class="btn solid" id="cSave">${isNew ? 'Add car' : 'Save'}</button></div>`,
     mount: body => {
       let col = x.colour;
+      // a car called "Nissan Leaf" (or another electric car) gets Electric picked for it
+      $('cName').addEventListener('input', () => { if (!$('cFuel').value && carFuelGuess($('cName').value) === 'electric') { $('cFuel').value = 'electric'; $('cFuel').onchange(); } });
+      $('cFuel').onchange = () => {
+        const e = $('cFuel').value === 'electric', f = CAR_FUEL[$('cFuel').value] || CAR_FUEL.petrol;
+        $('cMpgL').textContent = e ? 'Miles per kWh' : 'Miles per gallon (MPG)'; $('cMpg').placeholder = e ? 'e.g. 3.5' : 'e.g. 45';
+        $('cPriceL').textContent = e ? 'Price per kWh' : 'Fuel price per litre'; $('cPrice').placeholder = f.price.toFixed(2);
+      };
       body.querySelector('.cswatch').onclick = e => { const s = e.target.closest('[data-col]'); if (!s) return; col = s.dataset.col; body.querySelectorAll('.cswatch button').forEach(q => q.classList.toggle('on', q === s)); };
       if ($('cDel')) $('cDel').onclick = () => confirmSheet({ title: `Remove ${carName(x)}?`, text: 'Its dates, jobs, history and mileage go too.', ok: 'Remove', danger: true,
         onOk: () => withUndo(`Removed ${carName(x)}`, () => { S.cars = S.cars.filter(q => q.id !== x.id); }) });
       $('cSave').onclick = () => {
         const name = capFirst($('cName').value), reg = carReg($('cReg').value);
         if (!name && !reg) { toast('Give it a name or a number plate'); return $('cName').focus(); }
-        Object.assign(x, { name, reg, colour: col });
+        const mpg = $('cMpg').value.trim() ? Number($('cMpg').value) : 0, price = carMoney($('cPrice').value);
+        if (!(mpg >= 0 && mpg < 1000)) { toast('That MPG doesn’t look right', { err: true }); return $('cMpg').focus(); }
+        if (price === false || price > 20) { toast('That price doesn’t look right', { err: true }); return $('cPrice').focus(); }
+        Object.assign(x, { name, reg, colour: col, fuel: $('cFuel').value || (carFuelGuess(name) === 'electric' ? 'electric' : ''), mpg, fuelPrice: price || 0 });
         for (const [k] of CAR_DUES) x.dues[k].date = $('cd-' + k).value || '';
         x.dues.cover.none = $('cNoCover').checked && !x.dues.cover.date;
         if (isNew) { S.cars.push(x); carSel = x.id; }
@@ -450,7 +521,7 @@ function carFromApi(v) {
     expiry: carDateIn(t.expiryDate || ''),
     items: (t.defects || t.rfrAndComments || []).filter(d => d && d.text).map(d => ({ type: d.dangerous ? 'DANGEROUS' : carType(d.type), text: String(d.text).trim() })),
   }));
-  return { tests, make: v.make || '', model: v.model || '', colour: v.primaryColour || '', motDue: carDateIn(v.motTestDueDate || v.motTestExpiryDate || '') };
+  return { tests, make: v.make || '', model: v.model || '', colour: v.primaryColour || '', fuel: v.fuelType || v.fuel || '', motDue: carDateIn(v.motTestDueDate || v.motTestExpiryDate || '') };
 }
 // Text copied from gov.uk's "Check MOT history" page. The page's wording has changed
 // over the years, so this looks for the parts rather than an exact layout: each test
@@ -490,7 +561,8 @@ function carParseMot(text) {
     if (!date) return;
     tests.push({ id: num || date, date, result: /fail/i.test(res) ? 'FAIL' : 'PASS', miles: mm ? parseInt(mm[1].replace(/,/g, ''), 10) || 0 : 0, unit: mm && mm[2] ? 'km' : 'mi', expiry, items });
   });
-  return { tests };
+  const fm = text.match(/fuel type\s*:?\s*\n?\s*([a-z][a-z /()-]*)/i);
+  return { tests, fuel: fm ? fm[1].trim() : '' };
 }
 // Put what came in onto the car: tests, their mileage readings, the next MOT date
 // (and tax date and make/model from a lookup). Says what changed.
@@ -512,6 +584,8 @@ function carApplyMot(c, got, ves) {
   if (ves && carOk(ves.taxDue) && ves.taxDue !== c.dues.tax.date) { c.dues.tax.date = ves.taxDue; said.push(`tax due ${carDate(ves.taxDue)}`); }
   const make = [got.make || (ves && ves.make) || '', got.model || ''].filter(Boolean).map(s => s.toLowerCase().replace(/\b[a-z]/g, ch => ch.toUpperCase())).join(' ');
   if (!c.name && make) c.name = make;
+  const fuel = carFuelGuess(got.fuel || (ves && ves.fuel) || c.name || make);
+  if (!c.fuel && fuel) { c.fuel = fuel; said.push(`fuel: ${CAR_FUEL[fuel].name.toLowerCase()}`); }
   const jobs = carAutoJobs(c);
   if (jobs) said.push(`${plural(jobs, 'job')} from the latest MOT`);
   return said;
