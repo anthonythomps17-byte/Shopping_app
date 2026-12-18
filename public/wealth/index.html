@@ -600,6 +600,15 @@ tr.detail td{background:var(--surface-2);padding:10px 18px 14px;text-align:left;
 .sedit select{flex:1;min-width:0;background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;font-size:14px}
 #spFocus:not(:empty){margin-bottom:6px}
 .sheet-card.narrow{max-width:520px}
+.banklist{display:flex;flex-direction:column;gap:4px;margin:10px 0 6px;max-height:55vh;overflow-y:auto}
+.banklist button{display:flex;align-items:center;gap:12px;text-align:left;font:inherit;font-weight:650;color:inherit;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:10px 12px;cursor:pointer}
+.banklist img{width:28px;height:28px;object-fit:contain;border-radius:6px;background:#fff;flex:none}
+.blink{border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin:0 0 10px}
+.blink .bh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.blink .bh b{font-size:15px}
+.blink .bh .actions{margin-left:auto}
+.blink ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--text-2)}
+.blink .warn{color:var(--danger);font-weight:650}
 .shrow .rank{width:24px;flex:none;text-align:right;font-family:var(--mono);font-size:12px;color:var(--muted)}
 .chg{display:block;font-size:11.5px;font-weight:700;font-family:var(--mono)}
 .hi{margin-bottom:16px}
@@ -1015,6 +1024,7 @@ html.kid #kidLock[hidden]{display:grid!important}
           <div class="seg" id="bPane"><button data-pane="spend" class="on">Spending</button><button data-pane="shops">Shops</button><button data-pane="bills">Bills</button><button data-pane="trips">Trips</button><button data-pane="setup">Setup</button></div>
           <div class="actions" style="margin-left:auto">
             <button class="btn" id="addSpendBtn"><svg><use href="#i-plus"/></svg>Add spend</button>
+            <button class="btn" id="bankBtn" hidden><svg><use href="#i-download"/></svg>From the bank</button>
             <button class="btn solid" id="stmtBtn"><svg><use href="#i-upload"/></svg>Import statement</button>
           </div>
         </div>
@@ -1236,6 +1246,10 @@ html.kid #kidLock[hidden]{display:grid!important}
               <div class="field" style="justify-content:flex-end"><button class="btn solid" id="moveBtn" type="submit">Bring it over</button></div>
             </form>
           </div>
+          <div class="card" id="bankCard">
+            <h3>Bank connections</h3>
+            <div id="bankBody"><p class="note" style="margin:0">Loading…</p></div>
+          </div>
           <div class="card">
             <h3>Accounts</h3>
             <div id="acctList"></div>
@@ -1293,6 +1307,16 @@ html.kid #kidLock[hidden]{display:grid!important}
   </div>
 </div>
 
+<div class="sheet" id="bankSheet" hidden>
+  <div class="sheet-card narrow" role="dialog" aria-modal="true" aria-labelledby="bankTitle">
+    <div class="sheet-head"><h3 id="bankTitle">Connect a bank</h3><button class="iconbtn" id="bankClose" title="Close"><svg><use href="#i-x"/></svg></button></div>
+    <div class="sheet-body">
+      <p class="small muted" style="margin:0 0 10px">You’ll log in on your bank’s own website or app and agree to let this app read your balances and transactions. It can’t move money.</p>
+      <input id="bankQ" placeholder="Search for your bank" aria-label="Search for your bank" autocomplete="off">
+      <div id="bankList" class="banklist"></div>
+    </div>
+  </div>
+</div>
 <div class="sheet" id="addSheet" hidden>
   <div class="sheet-card narrow" role="dialog" aria-modal="true" aria-labelledby="addTitle">
     <div class="sheet-head"><h3 id="addTitle">Add a spend</h3><button class="iconbtn" data-closeadd title="Close"><svg><use href="#i-x"/></svg></button></div>
@@ -1448,6 +1472,7 @@ function normalize(s) {
     trips: Array.isArray(b.trips) ? b.trips.filter(t => t && t.id) : [],     // trips and events: { id, name, from, to }
     settles: Array.isArray(b.settles) ? b.settles.filter(x => x && x.from) : [],   // periods marked as settled up
     sharedCats: Array.isArray(b.sharedCats) ? b.sharedCats : ['food', 'home'],       // headers split between the two of you
+    bankSeen: b.bankSeen && typeof b.bankSeen === 'object' && !Array.isArray(b.bankSeen) ? b.bankSeen : {},   // bank account → last day brought in
   };
   out.budget.rules.forEach(r => { r.id = r.id || uid(); r.kw = String(r.kw); r.cat = String(r.cat || ''); });
   out.budget.cats.forEach(c => { c.name = String(c.name || 'Category'); c.limit = Math.max(0, +c.limit || 0); });
@@ -5301,6 +5326,9 @@ function closeImport() {
   $('impSheet').hidden = true;
   document.body.style.overflow = '';
   imp = null;
+  $('impTitle').textContent = 'Import statement';
+  // bringing in from the bank goes one account at a time
+  if (bankActive) setTimeout(bankNext, 250);
 }
 
 $('stmtBtn').onclick = () => $('stmtFile').click();
@@ -5396,6 +5424,7 @@ $('impGo').onclick = () => {
     S.budget.rules = S.budget.rules.filter(r => r.kw !== kw);
     S.budget.rules.unshift({ id: uid(), kw, cat, ...(had && had.who ? { who: had.who } : {}) });
   }
+  if (imp.bank) bankDone(imp);
   const cancelled = cancelledText(cancelTransfers());
   persist();
   const span = on.map(x => x.date).sort(), filled = imp.fill.length + imp.newBals;
@@ -5796,6 +5825,143 @@ window.addEventListener('storage', e => {
   if (e.key === STORE && !wBusy) { S = loadState(); render(); }
 });
 
+/* ---------- bank connections (Enable Banking, see netlify/functions/bank.mts) ---------- */
+// Connect a bank once (you log in on the bank's own site), then "From the bank" brings in
+// each account's new transactions and balance, through the same review as a statement.
+// Needs Wealth to be shared (its household code is how the server knows whose banks they
+// are), and Enable Banking keys set up in Netlify. Never on a child's phone.
+let bankSetupOk = null, bankLinks = [], bankErr = '', bankQueue = [], bankActive = false, bankAll = [];
+async function bankApi(method, body, q = '') {
+  if (!WY) throw new Error('Turn on sharing first (Shopping → Settings → Share between phones)');
+  const res = await fetch('../api/bank' + q, { method, headers: { 'content-type': 'application/json', 'x-household': WY.code }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || 'The bank connection didn’t answer');
+  return out;
+}
+async function bankLoad() {
+  bankErr = '';
+  try { const r = await bankApi('GET'); bankSetupOk = r.setup; bankLinks = r.links || []; }
+  catch (e) { bankSetupOk = null; bankLinks = []; bankErr = WY ? e.message : ''; }
+  renderBank();
+}
+const bankDate = s => s ? new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+function renderBank() {
+  const el = $('bankBody');
+  $('bankBtn').hidden = !bankLinks.length;
+  if (!el) return;
+  if (wKid()) { $('bankCard').hidden = true; return; }
+  if (!WY) { el.innerHTML = '<p class="note" style="margin:0">Connect your bank and bring in transactions and balances without downloading statements. It needs sharing turned on first: Shopping → Settings → Share between phones.</p>'; return; }
+  if (bankSetupOk === false) {
+    el.innerHTML = `<p class="note" style="margin:0 0 8px">Bank connections use <b>Enable Banking</b> (open banking: read-only, and you log in on your bank’s own site). To switch them on:</p>
+      <ol class="small" style="margin:0 0 8px;padding-left:20px;line-height:1.6">
+        <li>Sign up at <b>enablebanking.com</b>, then in the Control panel make an <b>application</b> for your own accounts. Let it make the key for you: it downloads a <b>.pem</b> file named after the application’s id.</li>
+        <li>Add this as its redirect URL: <code>${esc(location.origin)}/api/bank/callback</code></li>
+        <li>In Netlify, Project configuration → Environment variables, add <code>ENABLE_BANKING_APP_ID</code> (the id) and <code>ENABLE_BANKING_KEY</code> (everything in the .pem file), then redeploy.</li>
+      </ol>`;
+    return;
+  }
+  if (bankSetupOk == null) { el.innerHTML = `<p class="note" style="margin:0">${esc(bankErr || 'Couldn’t check the bank connections.')}</p><div class="actions" style="margin-top:8px"><button class="btn" data-bank="reload">Try again</button></div>`; return; }
+  const soon = d => d && (new Date(d) - Date.now()) < 14 * 864e5;
+  el.innerHTML = `${bankLinks.map(l => `<div class="blink"><div class="bh"><b>${esc(l.bank)}</b>
+      <span class="small ${soon(l.validUntil) ? 'warn' : 'muted'}">${l.validUntil ? (new Date(l.validUntil) < new Date() ? 'Permission ended: connect again' : `Permission until ${esc(bankDate(l.validUntil))}`) : ''}</span>
+      <div class="actions"><button class="btn sm" data-bank="fetch" data-s="${esc(l.session)}">Bring in</button>${soon(l.validUntil) ? `<button class="btn sm" data-bank="renew" data-b="${esc(l.bank)}" data-c="${esc(l.country)}">Renew</button>` : ''}<button class="btn sm" data-bank="remove" data-s="${esc(l.session)}">Disconnect</button></div></div>
+      <ul>${(l.accounts || []).map(a => `<li>${esc(a.name)}${a.last4 ? ' ••' + esc(a.last4) : ''}${S.budget.bankSeen[a.key] ? ` · up to ${esc(bankDate(S.budget.bankSeen[a.key]))}` : ' · not brought in yet'}</li>`).join('')}</ul></div>`).join('')}
+    <div class="actions"><button class="btn solid" data-bank="add">Connect a bank</button>${bankLinks.length > 1 ? '<button class="btn" data-bank="fetch">Bring in from all</button>' : ''}</div>
+    <p class="note">Read-only: the app can see balances and transactions, never move money. Banks ask you to agree again every 90 to 180 days. New transactions go through the same check as an imported statement, so you choose what counts as spending.</p>`;
+}
+$('bankBody').addEventListener('click', async e => {
+  const b = e.target.closest('[data-bank]'); if (!b) return;
+  const a = b.dataset.bank;
+  if (a === 'reload') return bankLoad();
+  if (a === 'add') return bankPick();
+  if (a === 'renew') return bankStart(b.dataset.b, b.dataset.c);
+  if (a === 'fetch') return bankFetch(b.dataset.s || '');
+  if (a === 'remove') {
+    if (!confirm('Disconnect this bank? What’s already been brought in stays.')) return;
+    try { const r = await bankApi('POST', { action: 'remove', session: b.dataset.s }); bankLinks = r.links || []; renderBank(); toast('Bank disconnected'); }
+    catch (er) { toast(er.message, true); }
+  }
+});
+$('bankBtn').onclick = () => bankFetch('');
+async function bankPick() {
+  $('bankSheet').hidden = false; $('bankQ').value = '';
+  $('bankList').innerHTML = '<p class="small muted">Getting the list of banks…</p>';
+  try { const r = await bankApi('GET', null, '?banks=GB'); bankAll = r.banks || []; }
+  catch (e) { $('bankList').innerHTML = `<p class="small" style="color:var(--danger)">${esc(e.message)}</p>`; return; }
+  bankList();
+  $('bankQ').focus();
+}
+function bankList() {
+  const q = $('bankQ').value.trim().toLowerCase();
+  const list = bankAll.filter(x => !q || x.name.toLowerCase().includes(q)).slice(0, 80);
+  $('bankList').innerHTML = list.map(x => `<button data-b="${esc(x.name)}" data-c="${esc(x.country)}" data-d="${x.maxDays || ''}">${x.logo ? `<img src="${esc(x.logo)}" alt="" loading="lazy">` : ''}${esc(x.name)}</button>`).join('') || '<p class="small muted">No bank with that name.</p>';
+}
+$('bankQ').oninput = bankList;
+$('bankClose').onclick = () => { $('bankSheet').hidden = true; };
+$('bankList').onclick = e => { const b = e.target.closest('[data-b]'); if (b) bankStart(b.dataset.b, b.dataset.c, +b.dataset.d || 0); };
+async function bankStart(bank, country, maxDays) {
+  try {
+    toast(`Opening ${bank}…`);
+    const r = await bankApi('POST', { action: 'start', bank, country, days: Math.min(180, maxDays || 90) });
+    location.href = r.url;
+  } catch (e) { toast(e.message, true); }
+}
+// Ask the bank for what's new: from a few days before the last day brought in (already
+// imported ones are recognised and skipped), or the last 90 days the first time
+async function bankFetch(only) {
+  if (bankActive) return;
+  const since = {};
+  for (const [k, d] of Object.entries(S.budget.bankSeen)) since[k] = addDays(d, -5);
+  toast('Asking your bank…');
+  let r;
+  try { r = await bankApi('POST', { action: 'fetch', since, ...(only ? { only } : {}) }); }
+  catch (e) { return toast(e.message, true); }
+  if (r.errors && r.errors.length) setTimeout(() => toast(r.errors.map(x => `${x.bank}${x.account ? ' ' + x.account : ''}: ${x.error}`).join(' · '), true), r.accounts.length ? 3000 : 0);
+  bankQueue = (r.accounts || []).filter(a => a.rows.length || a.balance);
+  if (!bankQueue.length) { if (!(r.errors && r.errors.length)) toast('Nothing new from the bank'); return; }
+  bankActive = true; bankNew = 0;
+  bankNext();
+}
+let bankNew = 0;
+function bankNext() {
+  const x = bankQueue.shift();
+  if (!x) { bankActive = false; renderBank(); renderView(); toast(bankNew ? 'All brought in from the bank' : 'Nothing new from the bank'); return; }
+  const acct = S.budget.accts.find(a => a.bankRef === x.key);
+  const label = `${x.bank}${x.name && x.name !== x.bank ? ' ' + x.name : ''}${x.last4 ? ' ••' + x.last4 : ''}`;
+  imp = { name: label, label, rows: x.rows, signed: true, outNeg: true, learned: {}, bank: x, ...(acct ? { acct: acct.id } : {}) };
+  buildImport();
+  // today's balance from the bank (not for credit cards, which count it the other way round)
+  if (x.balance && !x.card) {
+    imp.bals[x.balance.date] = x.balance.amount;
+    const have = S.budget.bals[imp.acct] || {};
+    imp.newBals = Object.keys(imp.bals).filter(d => have[d] !== imp.bals[d]).length;
+  }
+  const anything = imp.items.length || imp.inItems.length || imp.fill.length || imp.adopt.length || imp.outItems.length || imp.newBals;
+  if (!anything) { bankDone(imp); persist(); imp = null; return bankNext(); }
+  bankNew++;
+  openImport();
+  $('impTitle').textContent = 'From the bank · ' + label;
+}
+// remember which Wealth account this bank account is, and how far it's been brought in
+function bankDone(im) {
+  const x = im.bank, a = S.budget.accts.find(q => q.id === im.acct);
+  if (a) { a.bankRef = x.key; if (x.card) a.card = true; }
+  else if (im.newBals || x.rows.length) S.budget.accts.push({ id: im.acct, name: im.label, bankRef: x.key, ...(x.card ? { card: true } : {}) });
+  if (im.newBals && !im.items.length) S.budget.bals[im.acct] = { ...(S.budget.bals[im.acct] || {}), ...im.bals };
+  const last = x.rows.map(r => r.date).sort().pop() || x.to;
+  if (!S.budget.bankSeen[x.key] || last > S.budget.bankSeen[x.key]) S.budget.bankSeen[x.key] = last;
+}
+async function bankInit() {
+  const m = location.hash.match(/bank=(\w+)(?:&why=([^&]*))?/);
+  if (m) history.replaceState(null, '', location.pathname + location.search);
+  if (wKid()) return;
+  await bankLoad();
+  if (!m) return;
+  const msg = { ok: 'Bank connected', cancelled: 'Bank connection cancelled', expired: 'That took too long: try connecting again', failed: `The bank connection didn’t work${m[2] ? ': ' + decodeURIComponent(m[2]) : ''}` }[m[1]];
+  if (msg) toast(msg, m[1] !== 'ok');
+  if (m[1] === 'ok' && bankLinks.length) bankFetch(bankLinks[bankLinks.length - 1].session);
+}
+
 /* ---------- boot ---------- */
 applyTheme();
 const tidied = cancelledText(cancelTransfers());   // card repayments imported before they were recognised
@@ -5809,7 +5975,7 @@ try { startView = sessionStorage.getItem('wt_view') || 'overview'; } catch {}
 renderChrome();
 showView(startView);
 wSummary();
-wSetup().then(wSync);
+wSetup().then(wSync).then(bankInit);
 
 /* ---------- moving in from the old Wealth Tracker site ---------- */
 // The old site uploads everything under a one-time code (same server, same code format
