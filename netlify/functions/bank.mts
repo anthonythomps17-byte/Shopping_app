@@ -60,11 +60,17 @@ async function eb(path: string, init: { method?: string; body?: unknown; psu?: R
       body: init.body ? JSON.stringify(init.body) : undefined,
       signal: AbortSignal.timeout(20000),
     });
-  } catch { throw new BankError('Couldn’t reach Enable Banking'); }
+  } catch (e) {
+    console.error(`Enable Banking unreachable for ${path.split('?')[0]}: ${e instanceof Error ? e.message : e}`);
+    throw new BankError('Couldn’t reach Enable Banking');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const why = data && (data.message || data.detail || data.error);
-    throw new BankError(typeof why === 'string' ? why : `Enable Banking said no (${res.status})`, res.status === 401 || res.status === 403 ? 410 : 502);
+    // in the function's log, so a problem can be seen in Netlify (Logs → Functions → bank)
+    console.error(`Enable Banking ${res.status} for ${init.method || 'GET'} ${path.split('?')[0]}: ${JSON.stringify(data).slice(0, 600)}`);
+    const d = data && (data.message || data.detail || data.error || data.code);
+    const why = typeof d === 'string' ? d : Array.isArray(d) ? d.map((x: Any) => x && (x.msg || x.message) || String(x)).join('; ') : '';
+    throw new BankError(`${why || 'Enable Banking said no'} (${res.status})`, res.status === 401 || res.status === 403 ? 410 : 502);
   }
   return data as Any;
 }
@@ -155,8 +161,10 @@ export default async (req: Request, context: Context) => {
   try {
     if (req.method === 'GET') {
       const country = (url.searchParams.get('banks') || 'GB').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
-      const r = await eb(`/aspsps?country=${country}&psu_type=personal`);
-      return json({ banks: (r.aspsps || []).map((a: Any) => ({ name: a.name, country: a.country, logo: a.logo || '', maxDays: a.maximum_consent_validity ? Math.floor(Number(a.maximum_consent_validity) / 86400) : null })) });
+      const r = await eb(`/aspsps?country=${country}`);
+      // personal accounts (a bank that only does business accounts isn't one you can use here)
+      const banks = (r.aspsps || []).filter((a: Any) => !Array.isArray(a.psu_types) || !a.psu_types.length || a.psu_types.includes('personal'));
+      return json({ banks: banks.map((a: Any) => ({ name: a.name, country: a.country, logo: a.logo || '', maxDays: a.maximum_consent_validity ? Math.floor(Number(a.maximum_consent_validity) / 86400) : null })) });
     }
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     let body: Any = {};

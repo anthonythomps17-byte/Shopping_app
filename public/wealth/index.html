@@ -5887,7 +5887,8 @@ async function bankPick() {
   $('bankSheet').hidden = false; $('bankQ').value = '';
   $('bankList').innerHTML = '<p class="small muted">Getting the list of banks…</p>';
   try { const r = await bankApi('GET', null, '?banks=GB'); bankAll = r.banks || []; }
-  catch (e) { $('bankList').innerHTML = `<p class="small" style="color:var(--danger)">${esc(e.message)}</p>`; return; }
+  catch (e) { bankAll = []; $('bankList').innerHTML = `<p class="small" style="color:var(--danger)">Couldn’t get the list of banks: ${esc(e.message)}</p>`; return; }
+  if (!bankAll.length) { $('bankList').innerHTML = '<p class="small muted">Enable Banking didn’t list any banks. In its Control panel, check your application is active and set up for the UK.</p>'; return; }
   bankList();
   $('bankQ').focus();
 }
