@@ -33,10 +33,15 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const b64u = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 class BankError extends Error { status: number; constructor(m: string, status = 502) { super(m); this.status = status; } }
 
-function keyText() {
-  let k = (process.env.ENABLE_BANKING_KEY || '').trim();
-  if (k && !k.includes('-----BEGIN')) { try { k = Buffer.from(k, 'base64').toString('utf8'); } catch {} }
-  return k.replace(/\\n/g, '\n');
+// The .pem file's text, put back into shape: pasted into Netlify on a phone, its line
+// breaks often turn into spaces or go missing, and some editors add quotes or "\n"s.
+export function keyText(raw = process.env.ENABLE_BANKING_KEY || '') {
+  let k = String(raw).trim().replace(/^["']|["']$/g, '').replace(/\\r|\\n/g, '\n');
+  if (k && !k.includes('-----BEGIN')) { try { k = Buffer.from(k.replace(/\s+/g, ''), 'base64').toString('utf8'); } catch {} }
+  const m = k.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  if (!m) return k;
+  const body = m[2].replace(/[^A-Za-z0-9+/=]/g, '');
+  return `-----BEGIN ${m[1]}-----\n${body.match(/.{1,64}/g)!.join('\n')}\n-----END ${m[1]}-----\n`;
 }
 const isSetUp = () => !!(process.env.ENABLE_BANKING_APP_ID && keyText().includes('PRIVATE KEY'));
 
@@ -52,11 +57,16 @@ function appJwt() {
   return tok.jwt;
 }
 async function eb(path: string, init: { method?: string; body?: unknown; psu?: Record<string, string> } = {}) {
+  let jwt: string;
+  try { jwt = appJwt(); } catch (e) {
+    console.error(`Enable Banking key unreadable: ${e instanceof Error ? e.message : e}`);
+    throw new BankError('The Enable Banking key in Netlify (ENABLE_BANKING_KEY) couldn’t be read: paste the whole .pem file into it again');
+  }
   let res: Response;
   try {
     res = await fetch(API() + path, {
       method: init.method || 'GET',
-      headers: { authorization: `Bearer ${appJwt()}`, 'content-type': 'application/json', ...(init.psu || {}) },
+      headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json', ...(init.psu || {}) },
       body: init.body ? JSON.stringify(init.body) : undefined,
       signal: AbortSignal.timeout(20000),
     });
