@@ -5867,7 +5867,7 @@ function renderBank() {
       <div class="actions"><button class="btn sm" data-bank="fetch" data-s="${esc(l.session)}">Bring in</button>${soon(l.validUntil) ? `<button class="btn sm" data-bank="renew" data-b="${esc(l.bank)}" data-c="${esc(l.country)}">Renew</button>` : ''}<button class="btn sm" data-bank="remove" data-s="${esc(l.session)}">Disconnect</button></div></div>
       <ul>${(l.accounts || []).map(a => `<li>${esc(a.name)}${a.last4 ? ' ••' + esc(a.last4) : ''}${S.budget.bankSeen[a.key] ? ` · up to ${esc(bankDate(S.budget.bankSeen[a.key]))}` : ' · not brought in yet'}</li>`).join('')}</ul></div>`).join('')}
     <div class="actions"><button class="btn solid" data-bank="add">Connect a bank</button>${bankLinks.length > 1 ? '<button class="btn" data-bank="fetch">Bring in from all</button>' : ''}</div>
-    <p class="note">Read-only: the app can see balances and transactions, never move money. Banks ask you to agree again every 90 to 180 days. New transactions go through the same check as an imported statement, so you choose what counts as spending.</p>`;
+    <p class="note">Read-only: the app can see balances and transactions, never move money. Banks ask you to agree again every 90 to 180 days. New transactions go through the same check as an imported statement, so you choose what counts as spending. <a href="../privacy.html">Privacy</a></p>`;
 }
 $('bankBody').addEventListener('click', async e => {
   const b = e.target.closest('[data-bank]'); if (!b) return;

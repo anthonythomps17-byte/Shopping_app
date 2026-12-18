@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Family app</title>
+<meta name="description" content="How the family app uses the bank, shopping and household information it keeps.">
+<style>
+  :root{--bg:#f5f7fa;--card:#fff;--text:#1b2733;--muted:#5d6b7a;--line:#e3e8ee;--brand:#1baf7a}
+  @media (prefers-color-scheme:dark){:root{--bg:#12191f;--card:#1a232c;--text:#e8edf2;--muted:#9aa8b6;--line:#2a3540;--brand:#3cc893}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:720px;margin:0 auto;padding:32px 16px 64px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 22px 8px}
+  h1{font-size:26px;margin:0 0 4px}
+  h2{font-size:17px;margin:24px 0 6px}
+  p,li{color:var(--text)}
+  .muted{color:var(--muted);font-size:14px}
+  ul{padding-left:20px}
+  a{color:var(--brand)}
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>Privacy</h1>
+    <p class="muted">The family app at shopping-list17.netlify.app · last updated 18 December 2026</p>
+
+    <p>This is a private app used by one family to share shopping lists, meal plans, pocket money, car and family dates, and a household budget. It isn’t a commercial service, it has no adverts, and nothing in it is sold or shared with anyone outside the household.</p>
+
+    <h2>Bank information</h2>
+    <p>If a member of the household chooses to connect a bank account, the app uses <a href="https://enablebanking.com/" rel="noopener">Enable Banking</a>, a regulated open banking provider, to read that account’s:</p>
+    <ul>
+      <li>account name and the last digits of its number,</li>
+      <li>balance, and</li>
+      <li>transactions (date, amount, payee and reference).</li>
+    </ul>
+    <p>Access is <b>read-only</b>: the app can’t make payments or move money. You log in on your bank’s own website or app, so the app never sees your bank login details. You agree to the access there, for a limited time (up to 180 days), and can withdraw it at any time, in the app (Wealth → Settings → Bank connections → Disconnect) or with your bank.</p>
+    <p>The information is only read when someone in the household asks for it, and is used only to show the household its own spending, budget and balances.</p>
+
+    <h2>Where it’s kept</h2>
+    <p>The household’s information is kept on the phones that use the app and, when sharing between phones is turned on, on the app’s own server (Netlify, with its data storage). It’s stored under a code known only to the household’s phones. The bank connection itself is kept on the server so the app can ask the bank for new transactions; your bank login details never are.</p>
+
+    <h2>Who can see it</h2>
+    <p>Only the household’s own phones. A phone set up as a child’s phone doesn’t see Wealth or bank information. Nothing is passed to anyone else, except to Enable Banking and your bank to read the account you connected.</p>
+
+    <h2>Keeping and deleting it</h2>
+    <p>Disconnecting a bank ends the access straight away; transactions already brought in stay in the household’s budget until they’re deleted in the app. Turning sharing off, or removing the app’s data on a phone, removes it from that phone. To have the household’s copy on the server deleted, ask the person who runs the app.</p>
+
+    <h2>Questions</h2>
+    <p>Ask the person in your household who runs the app.</p>
+  </div>
+</main>
+</body>
+</html>
