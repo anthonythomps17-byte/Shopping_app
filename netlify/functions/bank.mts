@@ -172,9 +172,19 @@ export default async (req: Request, context: Context) => {
     if (req.method === 'GET') {
       const country = (url.searchParams.get('banks') || 'GB').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
       const r = await eb(`/aspsps?country=${country}`);
-      // personal accounts (a bank that only does business accounts isn't one you can use here)
-      const banks = (r.aspsps || []).filter((a: Any) => !Array.isArray(a.psu_types) || !a.psu_types.length || a.psu_types.includes('personal'));
-      return json({ banks: banks.map((a: Any) => ({ name: a.name, country: a.country, logo: a.logo || '', maxDays: a.maximum_consent_validity ? Math.floor(Number(a.maximum_consent_validity) / 86400) : null })) });
+      const all = Array.isArray(r.aspsps) ? r.aspsps : [];
+      // personal accounts (a bank that only does business accounts isn't one you can use here),
+      // unless that would leave none
+      const personal = all.filter((a: Any) => !Array.isArray(a.psu_types) || !a.psu_types.length || a.psu_types.includes('personal'));
+      const banks = personal.length ? personal : all;
+      // what Enable Banking says about the application, to say why if there are no banks
+      let app: Any = null;
+      try {
+        const x = await eb('/application');
+        app = { environment: x.environment || '', active: x.active, countries: Array.isArray(x.countries) ? x.countries : null, services: x.services || null, redirect: Array.isArray(x.redirect_urls) ? x.redirect_urls : null };
+      } catch (e) { app = { error: e instanceof Error ? e.message : String(e) }; }
+      console.log(`banks for ${country}: ${all.length} listed, ${personal.length} personal; application ${JSON.stringify(app)}`);
+      return json({ app, banks: banks.map((a: Any) => ({ name: a.name, country: a.country, logo: a.logo || '', maxDays: a.maximum_consent_validity ? Math.floor(Number(a.maximum_consent_validity) / 86400) : null })) });
     }
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     let body: Any = {};

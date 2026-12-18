@@ -5886,9 +5886,19 @@ $('bankBtn').onclick = () => bankFetch('');
 async function bankPick() {
   $('bankSheet').hidden = false; $('bankQ').value = '';
   $('bankList').innerHTML = '<p class="small muted">Getting the list of banks…</p>';
-  try { const r = await bankApi('GET', null, '?banks=GB'); bankAll = r.banks || []; }
+  let app = null;
+  try { const r = await bankApi('GET', null, '?banks=GB'); bankAll = r.banks || []; app = r.app || null; }
   catch (e) { bankAll = []; $('bankList').innerHTML = `<p class="small" style="color:var(--danger)">Couldn’t get the list of banks: ${esc(e.message)}</p>`; return; }
-  if (!bankAll.length) { $('bankList').innerHTML = '<p class="small muted">Enable Banking didn’t list any banks. In its Control panel, check your application is active and set up for the UK.</p>'; return; }
+  if (!bankAll.length) {
+    // say why, from what Enable Banking says about the application
+    const why = !app ? '' : app.error ? `Enable Banking said: ${app.error}.`
+      : app.active === false ? 'Your Enable Banking application <b>isn’t active yet</b>. In its Control panel, open the application and activate it: for your own accounts that’s done by linking them there.'
+      : /sandbox/i.test(app.environment || '') ? 'Your Enable Banking application is a <b>sandbox</b> (test) one, which only has test banks. Make a <b>production</b> one for real banks.'
+      : app.countries && !app.countries.includes('GB') ? `Your Enable Banking application isn’t set up for the <b>UK</b> (it has: ${esc(app.countries.join(', ') || 'none')}).`
+      : '';
+    $('bankList').innerHTML = `<p class="small muted">Enable Banking didn’t list any UK banks. ${why || 'In its Control panel, check your application is active, a production one, and set up for the UK.'}</p>${app && !app.error ? `<p class="small muted" style="margin-top:6px">Application: ${esc([app.environment, app.active === true ? 'active' : app.active === false ? 'not active' : '', app.countries ? 'countries ' + (app.countries.join(', ') || 'none') : ''].filter(Boolean).join(' · ') || 'no details')}</p>` : ''}`;
+    return;
+  }
   bankList();
   $('bankQ').focus();
 }
