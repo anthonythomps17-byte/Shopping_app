@@ -618,6 +618,25 @@ async function callTool(
         const got = await store.get(await blobKey(await derivedCode(code, 'wealth')), { type: 'json' });
         return got && typeof got === 'object' ? got as Record<string, unknown> : null;
       },
+      // Same etag/rev scheme as updateHousehold, on the Wealth blob.
+      updateWealth: async mutate => {
+        const wkey = await blobKey(await derivedCode(code, 'wealth'));
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const meta = await store.getMetadata(wkey);
+          if (!meta) throw new ToolError('Wealth isn’t shared with the household yet: open Wealth on a phone that has sharing turned on.');
+          const rev = Number(meta.metadata.rev) || 0;
+          const data = await store.get(wkey, { type: 'json' });
+          if (!data || typeof data !== 'object') throw new ToolError('That household’s Wealth data isn’t readable.');
+          const copy = clone(data) as Record<string, unknown>;
+          const result = mutate(copy);
+          const res = await store.set(wkey, JSON.stringify(copy), {
+            metadata: { rev: rev + 1, at: Date.now() },
+            onlyIfMatch: meta.etag,
+          });
+          if (res.modified) return { rev: rev + 1, result };
+        }
+        throw new ToolError('Couldn’t save — Wealth kept changing. Try again.');
+      },
     });
   }
 
