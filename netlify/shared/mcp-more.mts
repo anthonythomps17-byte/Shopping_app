@@ -220,9 +220,12 @@ export const MORE_TOOLS = [
   tool('remove_receipt', 'Remove a recorded receipt or finished shop from the history, by its id from get_purchases.', { id: S.str('Its id.') }, ['id']),
   // Wealth
   tool('get_wealth', 'A read-only summary of Wealth: net worth from the latest snapshot and how it has changed, each account’s value, goals, and this month’s spending against the budget.'),
+  tool('add_spend', 'Add a spend to Wealth under an existing budget category (by name, e.g. Christmas), as if entered in the app. Returns the spend and that category’s total for the month. An identical spend (same date, amount, category and note) is returned instead of duplicated.', {
+    amount: S.num('Amount in pounds.'), category: S.str('Existing budget category name, e.g. Christmas.'),
+    note: S.str('What it was, e.g. Sainsbury’s Wigan. Optional.'), date: S.str('YYYY-MM-DD, default today.') }, ['amount', 'category']),
 ];
 
-export type Io = { load: () => Promise<{ rev: number; data: Any }>; update: (f: (d: Any) => unknown) => Promise<{ rev: number; result: unknown }>; loadWealth: () => Promise<Any | null> };
+export type Io = { load: () => Promise<{ rev: number; data: Any }>; update: (f: (d: Any) => unknown) => Promise<{ rev: number; result: unknown }>; loadWealth: () => Promise<Any | null>; updateWealth: (f: (d: Any) => unknown) => Promise<{ rev: number; result: unknown }> };
 
 export async function callMoreTool(name: string, a: Any, io: Io): Promise<unknown> {
   const t = today();
@@ -573,6 +576,26 @@ export async function callMoreTool(name: string, a: Any, io: Io): Promise<unknow
         goals: (Array.isArray(W.goals) ? W.goals : []).map((g: Any) => ({ name: g.name, target: g.target ?? g.amount ?? null, by: g.date || g.by || null })),
         thisMonth: { month, spent: r2(spends.reduce((s: number, x: Any) => s + (+x.amount || 0), 0)), budget: r2(cats.reduce((s: number, c: Any) => s + c.limit, 0)), byCategory: cats.filter((c: Any) => c.limit || c.spent) },
         bills: (Array.isArray(b.bills) ? b.bills : []).map((x: Any) => ({ name: x.name, amount: +x.amount || 0, every: x.freq })) };
+    }
+
+    case 'add_spend': {
+      const amount = money(a, 'amount');
+      if (!amount) fail('amount must be more than £0.');
+      const catName = need(a, 'category'), note = str(a, 'note'), date = dateArg(a, 'date', t);
+      const { rev, result } = await io.updateWealth(W => {
+        const b = W.budget || (W.budget = {});
+        const cats = Array.isArray(b.cats) ? b.cats : [];
+        const cat = cats.find((c: Any) => norm(c.name) === norm(catName));
+        if (!cat) fail(`No budget category called “${catName}”. Categories: ${cats.map((c: Any) => c.name).join(', ')}.`);
+        const spends = Array.isArray(b.spends) ? b.spends : (b.spends = []);
+        const dupe = spends.find((x: Any) => x.date === date && r2(+x.amount || 0) === amount && x.cat === cat.id && norm(x.note) === norm(note));
+        const spend = dupe || { id: uid(), date, amount, cat: cat.id, note };
+        if (!dupe) { spends.push(spend); spends.sort((x: Any, y: Any) => String(x.date).localeCompare(String(y.date))); }
+        const monthTotal = r2(spends.filter((x: Any) => String(x.date).startsWith(date.slice(0, 7)) && x.cat === cat.id && !x.excl)
+          .reduce((n: number, x: Any) => n + (+x.amount || 0), 0));
+        return { spend: { id: spend.id, date, amount, category: cat.name, note }, alreadyThere: !!dupe, categoryMonthTotal: monthTotal };
+      });
+      return { rev, ...(result as Any) };
     }
   }
   return fail(`Unknown tool: ${name}`);
